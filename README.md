@@ -30,6 +30,7 @@ install from a single Groovy file in the **Drivers Code** editor.
 - [Third Reality Dual Smart Plug](thirdreality/) — Zigbee driver for the Third Reality 3RDP01072Z dual-outlet smart plug with per-outlet power monitoring, plus its outlet component child driver.
 - [Third Reality Smart Plug](thirdreality/) — Zigbee on/off plug with power monitoring — the 3RSP02028BZ and behavior-compatible single-outlet Third Reality SKUs.
 - [Third Reality Presence Sensor R3](thirdreality/) — Zigbee 3.0 60 GHz mmWave presence sensor with RGB night light, illuminance, and TVOC air-quality sensing — the 3RPL01084Z.
+- [Matter RVC with Service Area](MatterRVC/) — Matter robot vacuum driver with room cleaning through the Service Area cluster, plus run mode, clean mode, pause, resume and return to dock.
 
 ## Browser userscripts
 
