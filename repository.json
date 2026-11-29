@@ -90,6 +90,14 @@
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/hvac/packageManifest.json",
             "description": "Heating and cooling apps, each optional; HVAC Season Manager is in beta. Switched Heater Thermostat turns plain switches feeding resistive heaters into a thermostat, with frost protection, power-draw checks and alerts when a heater or sensor fails. HVAC Season Manager publishes the heating and cooling season on a device, from dates fitted to the local climate.",
             "tags": ["Climate Control", "Relays"]
+        },
+        {
+            "id": "9e65df36-5605-4249-b3ae-d4cf300c91c8",
+            "name": "Matter RVC with Service Area",
+            "category": "Integrations",
+            "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/MatterRVC/packageManifest.json",
+            "description": "Driver for Matter robot vacuums that adds room cleaning through the Matter Service Area cluster, plus start, pause, resume, return to dock and clean mode selection.",
+            "tags": ["Matter", "Cleaning Devices"]
         }
     ]
 }

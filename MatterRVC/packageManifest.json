@@ -1,0 +1,19 @@
+{
+    "packageName": "Matter RVC with Service Area",
+    "author": "hubitrep",
+    "version": "0.1.0",
+    "minimumHEVersion": "2.5.3",
+    "dateReleased": "2026-11-29",
+    "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/MatterRVC",
+    "drivers": [
+        {
+            "id": "f1bef33b-3390-4430-bfa8-08fbd4607bff",
+            "name": "Matter RVC with Service Area",
+            "namespace": "hubitrep",
+            "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/MatterRVC/MatterRVC.groovy",
+            "required": true,
+            "version": "0.1.0"
+        }
+    ],
+    "releaseNotes": "0.1.0: driver 0.1.0: first release."
+}
