@@ -17,5 +17,5 @@
             "primary": true
         }
     ],
-    "releaseNotes": "0.1.2 (first release): keeps the hub's Hub Events and Location Events past the hub's own limits, in capped File Manager files. The page searches, filters and exports them; click a bar for its day, drag to zoom, step day by day. The app's page shows the stored files, events left out by Events to skip, and files missing from File Manager."
+    "releaseNotes": "0.1.3: the page marks when the app started recording every event; earlier days hold only what the hub still listed. New setting under Access from away: allow opening the archive through the Hubitat cloud, off by default; with it off, cloud requests are refused. Responses are compressed. README screenshots.\n\n0.1.2 (first release): keeps the hub's Hub Events and Location Events past the hub's own limits, in capped File Manager files. The page searches, filters and exports them; click a bar for its day, drag to zoom, step day by day. The app's page shows the stored files, events left out by Events to skip, and files missing from File Manager."
 }
