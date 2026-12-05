@@ -19,7 +19,7 @@ Events wait in memory and are written every 5 minutes, or as soon as 100 are wai
 2. In **Apps**, choose **Add user app** and pick **Hub & Location Event Archive**, then press **Done**.
 3. Open the app and click **Open the event archive**.
 
-The app turns OAuth on for itself; if it can't, its page says how to do it by hand, and events are still kept. The page (`hubeventarchive-ui.html`) is downloaded from GitHub into File Manager on first use and again when its version differs from the app's. The app installs once per hub.
+The app turns OAuth on for itself and creates an access token: read [Access](#access) before you install it. If it can't turn OAuth on, its page says how to do it by hand, and events are still kept. The page (`hubeventarchive-ui.html`) is downloaded from GitHub into File Manager on first use and again when its version differs from the app's. The app installs once per hub.
 
 ## Settings
 
@@ -32,6 +32,7 @@ The app turns OAuth on for itself; if it can't, its page says how to do it by ha
 | Delete the stored events when this app is removed | off | |
 | Events to skip | _(blank)_ | Event names, one per line or separated by commas. End a name with `*` to match its start, as in `variable:hydro_*` |
 | Also hide names and addresses | off | Applies to events stored from then on: device, app, room and hub names become aliases, and IP and MAC addresses, emails, phone numbers, coordinates and serial numbers are masked |
+| Allow opening the archive through the Hubitat cloud | off | Under **Access from away**. See [Access](#access) |
 | Enable info logging / debug logging | on / off | |
 
 ### Why several files
@@ -46,7 +47,7 @@ More events per file means fewer files, slower saves, and larger steps when the 
 
 Passwords, tokens and keys are always masked before an event is stored. A secret in a plain value under a harmless name can't be recognized: add that event to **Events to skip**.
 
-The app's page shows how many events each list holds, how far back they go, when the hub's lists were last read, and how many events the settings keep. With **Events to skip** set, it also counts the events left out, in all and per name under **Events to skip**; a name removed from the list loses its count.
+The app's page shows how many events each list holds, how far back they go, when the hub's lists were last read, and how many events the settings keep. It also says since when the app has been recording every event. With **Events to skip** set, it also counts the events left out, in all and per name under **Events to skip**; a name removed from the list loses its count.
 
 A second table, headed with a link to File Manager, shows how many files each list has against its limit and their size, and every File Manager file on the hub with the space left. It warns when:
 
@@ -58,12 +59,15 @@ A second table, headed with a link to File Manager, shows how many files each li
 
 ## The page
 
-The page shows the events stored up to the moment it opened; reload it for newer ones. It follows the hub's light or dark theme.
+The page shows the events stored up to the moment it opened; reload it for newer ones. It follows the hub's light or dark theme. The screenshots here use made-up events.
+
+![Every stored event: bars over time, the shaded part before recording began, marks for critical events and warnings](images/overview.png)
 
 | Element | What it shows |
 |---|---|
 | Title line | The hub's name, how many events are shown, and how far back they go |
 | Bars | How many events fall in each slice of time, under the current filters. Bar height grows with the square root of the count, so a burst doesn't flatten the rest; hover a bar for its exact count. Click a bar to show its whole day, or drag across the bars to zoom in on a period; the bars then cover only that range |
+| Dashed line, shaded part | When the app started recording. Before it, the store holds only what the hub's lists still kept at the first read: the last few events of each name (the hub's maximum event count, 11 on the hubs tested). Daily events such as sunrise reach back that many days, rare ones further, so days there can be sparse or empty |
 | Red circle under a bar | That slice holds a critical event |
 | Amber square under a bar | That slice holds a warning, and no critical event |
 | Search box | Words match names, values and descriptions, in any case, and every word must match. `-word` leaves events out, `"two words"` matches a phrase, **Regex** treats the search as a regular expression |
@@ -86,6 +90,18 @@ Labels and colours in the list, and the marks under the bars:
 
 Keys: `/` goes to the search box, `j` and `k` move to the next and previous event, `[` and `]` show the previous and next day, `Esc` closes a menu or the details. The address holds the filters, so a bookmark brings a view back.
 
+Click a bar to show its whole day; ◀ ▶ step from day to day:
+
+![One day, with the previous and next day buttons](images/day.png)
+
+Drag across the bars to zoom in further. Here, two hours of a night when the hub's load went severe, the Zigbee radio went off and the hub was rebooted:
+
+![A two-hour zoom with critical, warning and notice events labelled](images/zoom.png)
+
+Click a row for all its fields and the events just before and after it:
+
+![The details of one event](images/details.png)
+
 ## Files
 
 | File | What it is |
@@ -101,7 +117,11 @@ The hub's local backups hold its database, not File Manager files, so they don't
 
 ## Access
 
-The **Open the event archive** link carries the app's access token. Anyone on the hub's network who has that link can read the stored events, so share it as you would a Maker API link. The random token in the file names keeps them from being guessed: File Manager serves a file by its name without a login, even with hub security on. Removing the app removes its endpoints; the files stay unless **Delete the stored events when this app is removed** is on.
+> **OAuth and the access token.** On install, the app turns OAuth on in its own **Apps Code** entry, as you would by hand with **OAuth → Enable**, and creates an access token for itself. That token is the only key to the stored events: hub security does not apply to it. Anyone on your network who has it can read them, through the **Open the event archive** link. Treat the link as a password: don't post it or a screenshot of the address bar.
+
+The link works on the hub's network. Hubitat's cloud (`cloud.hubitat.com`) relays requests to every app's endpoints, so the app refuses every request that comes that way unless **Allow opening the archive through the Hubitat cloud** is on. Turned on, the app's page shows a second link, **Open it through the Hubitat cloud**, which works from anywhere and also carries the token: anyone who has that link can read the stored events. Through the cloud the app's responses are compressed, since the relay carries at most about 128 KB each; a file of the default 2,000 events travels as about 30 KB. Files of more than about 5,000 events may not fit.
+
+Share either link only as you would a Maker API link. The random token in the file names keeps them from being guessed: File Manager serves a file by its name without a login, even with hub security on. Removing the app removes its endpoints; the files stay unless **Delete the stored events when this app is removed** is on.
 
 ## Endpoints (OAuth)
 

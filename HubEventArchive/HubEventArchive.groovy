@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 
-@Field static final String CODE_VERSION = "0.1.2"
+@Field static final String CODE_VERSION = "0.1.3"
 @Field static final String BASE_URL = "http://127.0.0.1:8080"
 @Field static final String UI_FILE = "hubeventarchive-ui.html"
 @Field static final String UI_URL = "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/HubEventArchive/hubeventarchive-ui.html"
@@ -90,6 +90,10 @@ Map mainPage() {
             if (oauth) {
                 paragraph rawHtml: true, "<a class='p-button bg-hubitat-primary-green no-underline' style='color:#10202a !important;font-weight:600' target='_blank' " +
                     "href='${getFullLocalApiServerUrl()}/ui?access_token=${state.accessToken}'>Open the event archive</a>"
+                if (settings.allowCloud) {
+                    paragraph rawHtml: true, "<a target='_blank' href='${getFullApiServerUrl()}/ui?access_token=${state.accessToken}'>" +
+                        "Open it through the Hubitat cloud</a> <small>(works away from home; keep this link private)</small>"
+                }
             } else {
                 paragraph rawHtml: true, "<div class='p-message p-message-warn p-2'>The archive page needs OAuth, and it could not be turned on. " +
                     "In Apps Code, open Hub & Location Event Archive, click OAuth, then Enable OAuth in App, then Update. Events are still being kept.</div>"
@@ -119,6 +123,11 @@ Map mainPage() {
             input name: "hidePrivate", type: "bool", title: "Also hide names and addresses in events stored from now on", defaultValue: false
             paragraph "<small>Replaces device, app, room and hub names with aliases, and masks IP and MAC addresses, emails, phone numbers, coordinates and serial numbers.</small>"
         }
+        section("Access from away", hideable: true, hidden: !settings.allowCloud) {
+            input name: "allowCloud", type: "bool", title: "Allow opening the archive through the Hubitat cloud", defaultValue: false
+            paragraph "<small>Off, the app refuses every request that comes through the cloud, so the access token works only on your network. " +
+                "On, anyone with the cloud link, which holds the token, can read the stored events from anywhere.</small>"
+        }
         section("Maintenance and logging", hideable: true, hidden: true) {
             input name: "btnPoll", type: "button", title: "Read the hub's lists now", width: 4
             input name: "btnFlush", type: "button", title: "Save waiting events now", width: 4
@@ -142,6 +151,8 @@ String statusHtml() {
     }
     String html = "<table style='border-collapse:collapse;margin-top:8px'><tr><th ${head}></th><th ${head}>Stored</th>" +
         "<th ${head}>Going back to</th><th ${head}>Last checked</th></tr>${rows.join('')}</table>"
+    if (state.recordingSince != null) html += "<div class='mt-2'>Recording every event since ${shownTime(state.recordingSince as long)}. " +
+        "Earlier events are only those the hub still held then.</div>"
     if (state.lastPollError) html += warning("The last check of the hub's lists failed: ${escapeHtml(state.lastPollError as String)}")
     if (state.droppedRows) html += warning("${state.droppedRows} events were lost because they could not be saved.")
     if (settings.excludeNames) {
@@ -336,6 +347,7 @@ void uninstalled() {
 
 void initialize() {
     checkVersion(false)
+    if (state.recordingFrom == null) recordingStart()
     if (!state.fileToken) state.fileToken = UUID.randomUUID().toString().replace("-", "")
     if (!state.aliasSalt) state.aliasSalt = UUID.randomUUID().toString()
     if (state.streams == null) state.streams = LIST_PATHS.collectEntries { k, v -> [(k): [files: [], next: 1]] }
@@ -352,6 +364,32 @@ void initialize() {
         runIn(2, "seedNames")
         schedule("${r.nextInt(60)} ${r.nextInt(60)} 4 * * ?", "dailySeedNames")
     }
+}
+
+// When this install started recording. Earlier events in the store are only those the hub's lists
+// still held at the first read, the last few of each name. A new install starts now; one from before
+// 0.1.3 has no record, so it takes its app type's creation time, which the hub keeps. That is read
+// asynchronously: the endpoint renders this app's page, which a single-threaded app can't do while
+// it is still in initialize().
+void recordingStart() {
+    if (!((state.streams ?: [:]) as Map).values().any { ((it as Map).files ?: []) }) {
+        state.recordingSince = now()
+        state.recordingFrom = "install"
+        return
+    }
+    asynchttpGet("recordingStartCallback", [uri: BASE_URL, path: "/installedapp/configure/json/${app.id}", timeout: 30])
+}
+
+void recordingStartCallback(resp, Map data) {
+    Long t = null
+    try {
+        String c = resp.status == 200 ? (resp.json as Map)?.app?.appType?.createTime as String : null
+        if (c) t = Date.parse("yyyy-MM-dd'T'HH:mm:ssZ", c).time
+    } catch (Exception e) {
+        logDebug "Could not read the app type's creation time: ${e.message}"
+    }
+    state.recordingSince = t ?: now()
+    state.recordingFrom = t ? "appType" : "upgrade"
 }
 
 void checkVersion(boolean reinit = true) {
@@ -644,7 +682,15 @@ private boolean deleteQuietly(String name) {
 
 // ── Page and data ─────────────────────────────────────────────────────
 
+// The cloud relay serves every app endpoint; requests through it are refused unless the setting allows them.
+private Map cloudRefused() {
+    if ((request?.requestSource as String) != "cloud" || settings.allowCloud) return null
+    return render(status: 403, contentType: "text/plain", data: "Access through the Hubitat cloud is off in the app's settings.")
+}
+
 Map serveUI() {
+    Map refused = cloudRefused()
+    if (refused) return refused
     String html = null
     try {
         html = readFile(UI_FILE)
@@ -658,7 +704,8 @@ Map serveUI() {
             "<code>${UI_FILE}</code> to the hub's File Manager and check the hub logs.</body></html>")
     }
     if (!html.contains("const CODE_VERSION = '${CODE_VERSION}'")) syncUI()
-    return render(status: 200, contentType: "text/html",
+    // gzip: the cloud relay carries at most about 128 KB, and a browser asks for gzip.
+    return render(status: 200, contentType: "text/html", gzipContent: true,
         data: html.replace('${access_token}', state.accessToken as String).replace('${ui_theme}', hubTheme()))
 }
 
@@ -703,6 +750,8 @@ void syncUICallback(resp, data) {
 }
 
 Map apiIndex() {
+    Map refused = cloudRefused()
+    if (refused) return refused
     int cap = rowsCap()
     Map streams = ((state.streams ?: [:]) as Map).collectEntries { String s, Map st ->
         List<Map> files = (st.files ?: []) as List<Map>
@@ -712,10 +761,12 @@ Map apiIndex() {
     }
     return jsonOk([version: CODE_VERSION, hubName: location.name, timeZone: location.timeZone?.ID, key: state.fileToken,
                    streams: streams, droppedRows: state.droppedRows ?: 0,
-                   lastPoll: state.lastPoll, lastPollError: state.lastPollError])
+                   lastPoll: state.lastPoll, lastPollError: state.lastPollError, recordingSince: state.recordingSince])
 }
 
 Map apiFile() {
+    Map refused = cloudRefused()
+    if (refused) return refused
     String s = params.stream as String
     Map st = LIST_PATHS.containsKey(s) ? ((state.streams as Map)[s] as Map) : null
     Integer n = (params.n as String)?.isInteger() ? (params.n as Integer) : null
@@ -724,7 +775,7 @@ Map apiFile() {
         return render(status: 404, contentType: "application/json", data: JsonOutput.toJson([error: "no such file"]))
     }
     try {
-        return render(status: 200, contentType: "text/plain; charset=utf-8", data: readFile(fileName(s, n)) ?: "")
+        return render(status: 200, contentType: "text/plain; charset=utf-8", gzipContent: true, data: readFile(fileName(s, n)) ?: "")
     } catch (Exception e) {
         logWarn "Could not read ${s} file ${n}: ${maskSecrets(e.message)}"
         return render(status: 500, contentType: "application/json", data: JsonOutput.toJson([error: "could not read the file"]))
@@ -733,11 +784,13 @@ Map apiFile() {
 
 // Rows waiting for the next write, so the page shows what happened a minute ago.
 Map apiTail() {
+    Map refused = cloudRefused()
+    if (refused) return refused
     return jsonOk(LIST_PATHS.keySet().collectEntries { String s -> [(s): new ArrayList(queue(s))] })
 }
 
 private Map jsonOk(Object body) {
-    return render(status: 200, contentType: "application/json", data: JsonOutput.toJson(body))
+    return render(status: 200, contentType: "application/json", gzipContent: true, data: JsonOutput.toJson(body))
 }
 
 // Turns OAuth on for this app type through the hub's loopback API, which needs no login.
