@@ -4,6 +4,7 @@
     "version": "0.1.2",
     "dateReleased": "2026-12-05",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/HubEventArchive",
+    "communityLink": "https://community.hubitat.com/t/beta-hub-location-event-archive/167876",
     "minimumHEVersion": "2.5.2",
     "apps": [
         {
