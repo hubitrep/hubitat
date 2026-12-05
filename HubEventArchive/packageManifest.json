@@ -1,0 +1,20 @@
+{
+    "packageName": "Hub & Location Event Archive",
+    "author": "hubitrep",
+    "version": "0.1.2",
+    "dateReleased": "2026-12-05",
+    "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/HubEventArchive",
+    "minimumHEVersion": "2.5.2",
+    "apps": [
+        {
+            "id": "231731b9-4a25-4141-bbe5-9eb2d0f2c369",
+            "name": "Hub & Location Event Archive",
+            "namespace": "hubitrep",
+            "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/HubEventArchive/HubEventArchive.groovy",
+            "required": true,
+            "oauth": true,
+            "primary": true
+        }
+    ],
+    "releaseNotes": "0.1.2 (first release): keeps the hub's Hub Events and Location Events past the hub's own limits, in capped File Manager files. The page searches, filters and exports them; click a bar for its day, drag to zoom, step day by day. The app's page shows the stored files, events left out by Events to skip, and files missing from File Manager."
+}
