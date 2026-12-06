@@ -116,15 +116,22 @@ void initialize() {
 
 void checkVersion(boolean reinit = true) {
     if (state.version == CODE_VERSION) return
-    logVer "New version: ${CODE_VERSION} (was: ${state.version})"
-    state.version = CODE_VERSION
-    if (reinit) runIn(1, "updated")
+    if (!reinit) {
+        logVer "New version: ${CODE_VERSION} (was: ${state.version})"
+        state.version = CODE_VERSION
+        state.remove("reinitArmedAt")
+        return
+    }
+    if (now() - ((state.reinitArmedAt ?: 0L) as long) < 60000L) return
+    state.reinitArmedAt = now()
+    runIn(1, "updated", [misfire: "ignore"])
 }
 
 void eventHandler(Event evt) {
     checkVersion()
     logEvt "System event detected: ${evt.name}"
     servicePendingClose()
+    if (evt.name == "systemStart") state.remove("openedBootAt")
 
     // Unset lists fall back to the defaults: an instance whose settings were never saved
     // (or were lost) would otherwise ignore every event.
@@ -147,7 +154,7 @@ void eventHandler(Event evt) {
             logInfo "${evt.descriptionText} - Deferring close by ${delay}s"
             state.closeDueAt = now() + delay * 1000L
             state.closeMessage = evt.descriptionText
-            runIn(delay, "closeContactDelayed", [data: [message: evt.descriptionText]])
+            runIn(delay, "closeContactDelayed", [data: [message: evt.descriptionText], misfire: "ignore"])
         } else {
             closeContact(evt.descriptionText)
         }
@@ -173,7 +180,7 @@ private void servicePendingClose() {
     if (remainingMs <= 0) {
         closeContactDelayed([message: message])
     } else {
-        runIn((long) Math.ceil(remainingMs / 1000d), "closeContactDelayed", [data: [message: message]])
+        runIn((long) Math.ceil(remainingMs / 1000d), "closeContactDelayed", [data: [message: message], misfire: "ignore"])
     }
 }
 
@@ -190,10 +197,17 @@ private void notifyUnplannedRestart(Event evt) {
     notifyDevices?.each { it.deviceNotification(message) }
 }
 
+// systemStart was missed only when the contact was opened during an earlier boot and no systemStart came since.
+// Open events in the same boot (the hub sends manualReboot twice before a reboot) or a close still waiting out the
+// startup delay are not a missed systemStart. The boot time is derived from uptime in whole seconds, hence the margin;
+// two boots are always further apart than that, since apps get events only after a minute or more of uptime.
 void openContact(String message) {
-    if (contactSensor?.currentValue('contact') == 'open') {
+    long bootAt = now() - (location.hub.uptime as long) * 1000L
+    Long openedBootAt = state.openedBootAt as Long
+    if (contactSensor?.currentValue('contact') == 'open' && openedBootAt != null && Math.abs(bootAt - openedBootAt) > 10000L) {
         logWarn("${message} - ${contactSensor?.getDisplayName()} already open - missed systemStart event?")
     }
+    state.openedBootAt = bootAt
 
     logCmd "${message} - Opening contact"
     contactSensor?.open()

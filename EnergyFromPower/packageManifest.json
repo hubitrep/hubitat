@@ -1,9 +1,9 @@
 {
     "packageName": "Energy From Power",
     "author": "hubitrep",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "minimumHEVersion": "2.5.0",
-    "dateReleased": "2026-11-14",
+    "dateReleased": "2026-12-05",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/EnergyFromPower",
     "apps": [
         {

@@ -36,6 +36,10 @@ install from a single Groovy file in the **Drivers Code** editor.
 ## Browser userscripts
 
 - [Hub Global Search](HubGlobalSearch/) — Userscript that adds one search box (Ctrl+K) to the hub admin UI for devices, rooms, dashboards, apps, rules and code.
+
+## Scripts
+
+- [Hub Socket Stream](HubSocketStream/) — Python script that prints a hub's event, log, Zigbee or Z-Wave stream, logging in when hub security is on.
 <!-- /AUTO -->
 
 ## Installing

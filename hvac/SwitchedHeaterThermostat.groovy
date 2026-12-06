@@ -271,9 +271,15 @@ void retryCheckCb(resp, Map data) {
 
 void checkVersion(boolean reinit = true) {
     if (state.version == CODE_VERSION) return
-    logVer "New version: ${CODE_VERSION} (was: ${state.version})"
-    state.version = CODE_VERSION
-    if (reinit) runIn(1, "updated")
+    if (!reinit) {
+        logVer "New version: ${CODE_VERSION} (was: ${state.version})"
+        state.version = CODE_VERSION
+        state.remove("reinitArmedAt")
+        return
+    }
+    if (now() - ((state.reinitArmedAt ?: 0L) as long) < 60000L) return
+    state.reinitArmedAt = now()
+    runIn(1, "updated", [misfire: "ignore"])
 }
 
 void startHandler(evt) {
@@ -287,6 +293,8 @@ void startHandler(evt) {
 void checkAll() {
     checkVersion()
     logSched "check"
+    // Restarts the keep-alive chain when a tick never ran (ARCHITECTURE.md, Shared hub resources, rule 6).
+    if (keepAliveOverdue(minutesMs(keepAliveMinutes), state.keepAliveDue as Long, now())) keepAliveTick()
     sampleActivity()
     updateTemperature()
     applyLoads()
@@ -572,7 +580,9 @@ void holdEnd() { checkVersion(); applyLoads() }
 
 private void scheduleKeepAlive() {
     Long ms = minutesMs(keepAliveMinutes)
-    if (ms != null) runIn(secondsUntil(now() + ms), "keepAliveTick")
+    if (ms == null) { state.remove("keepAliveDue"); return }
+    state.keepAliveDue = now() + ms
+    runIn(secondsUntil(state.keepAliveDue as Long), "keepAliveTick", [misfire: "ignore"])
 }
 
 // Re-sends the wanted state to heaters that already report it, for switches that lose state silently.
@@ -715,6 +725,12 @@ private void evaluateRise() {
 
 // ── Core (pure) ───────────────────────────────────────────────────────
 // No settings, state, devices, logging or @Field here: tests/test_core.groovy runs this block off-hub.
+
+// A keep-alive tick more than 2 min past due was lost; with keep-alive set and no due time recorded, none is armed.
+boolean keepAliveOverdue(Long periodMs, Long dueAt, long now) {
+    if (periodMs == null) return false
+    return dueAt == null || now - dueAt > 120000L
+}
 
 BigDecimal aggregateTemp(List values, String how) {
     List<BigDecimal> v = []

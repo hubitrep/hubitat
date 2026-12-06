@@ -1,9 +1,9 @@
 {
     "packageName": "Aqara Drivers",
     "author": "hubitrep",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "minimumHEVersion": "2.3.0",
-    "dateReleased": "2026-11-22",
+    "dateReleased": "2026-12-05",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/aqara",
     "releaseNotes": "1.0.4: no change in behaviour.",
     "drivers": [
@@ -13,7 +13,7 @@
             "namespace": "hubitrep",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/aqara/Aqara_WSDCGQ11LM.groovy",
             "required": false,
-            "version": "2.15.8"
+            "version": "2.15.9"
         },
         {
             "id": "9570473f-5ebd-41cd-abf3-54a67df72fb5",
@@ -29,7 +29,7 @@
             "namespace": "hubitrep",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/aqara/Aqara_WS_USC01.groovy",
             "required": false,
-            "version": "1.5.5"
+            "version": "1.5.6"
         }
     ]
 }
