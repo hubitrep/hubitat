@@ -37,5 +37,5 @@
             "version": "0.1.1"
         }
     ],
-    "releaseNotes": "0.2.9: dual plug 0.0.6: per-outlet Power Rise Alert, Power Drop Alert and Metering Only Mode settings (plug firmware 1.00.52 or later); LED Brightness left empty keeps the plug's own brightness; a press after a preferences save is no longer marked digital."
+    "releaseNotes": "0.2.10: smart plug 3RSP02028BZ 0.0.13 and dual plug 0.0.7: a report is digital only when it is the state a command asked for, so a press at the plug right after a command reads physical. Plugs and presence sensor 3RPL01084Z: the automatic reconfigure after an update is retried if it did not run."
 }

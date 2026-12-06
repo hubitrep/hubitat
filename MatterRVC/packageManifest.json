@@ -15,5 +15,5 @@
             "version": "0.1.0"
         }
     ],
-    "releaseNotes": "0.1.0: driver 0.1.0: first release."
+    "releaseNotes": "0.1.1: driver 0.1.0: a room clean whose room selection is confirmed too late is not started; the driver reports an error instead."
 }

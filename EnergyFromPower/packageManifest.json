@@ -17,5 +17,5 @@
             "version": "0.1.2"
         }
     ],
-    "releaseNotes": "0.1.2: Fixed: picking another power meter keeps the total and counts the new meter from the save; picking another energy meter starts the total from that device's value."
+    "releaseNotes": "0.1.3: no change in behaviour."
 }

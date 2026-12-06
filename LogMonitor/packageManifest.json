@@ -27,5 +27,5 @@
             "version": "1.0.8"
         }
     ],
-    "releaseNotes": "1.2.5: no change in behaviour."
+    "releaseNotes": "1.2.6: bridge 1.0.8: keeps reconnecting after a hub restart or while the hub is busy."
 }

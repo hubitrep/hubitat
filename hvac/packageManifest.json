@@ -37,5 +37,5 @@
             "version": "0.3.2"
         }
     ],
-    "releaseNotes": "0.2.0: Added HVAC Season Manager, which publishes the heating and cooling season on a device. Its HVAC Season driver is always installed."
+    "releaseNotes": "0.2.1: Switched Heater Thermostat 0.1.5: the keep-alive restarts on its own if it stops."
 }

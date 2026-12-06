@@ -5,7 +5,7 @@
     "minimumHEVersion": "2.3.0",
     "dateReleased": "2026-12-05",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/sinope",
-    "releaseNotes": "1.0.6: thermostat TH112xZB 0.0.4 and floor thermostat TH13X0ZB 0.0.28: a setpoint sent just before Configure or Save Preferences is still applied.",
+    "releaseNotes": "1.0.7: switch SW2500ZB 0.0.33, dimmer DM2500ZB 0.0.35, valve VA422xZB 0.0.15, load controllers RM3250ZB and RM3500ZB 0.0.2: a report is digital only when it is the value a command asked for, so a press at the device right after a command reads physical. Valve: an unchanged report carries no physical/digital type. Thermostat TH112xZB and floor thermostat TH13X0ZB: a setpoint change is still applied after a hub restart.",
     "drivers": [
         {
             "id": "d23826c0-95fa-4cb4-b8b5-6f7315cc4e08",
