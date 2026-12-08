@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
-@Field static final String CODE_VERSION = "1.0.8"
+@Field static final String CODE_VERSION = "1.0.9"
 @Field static final int STARTUP_DELAY_SECS = 60
 // Set by disconnect() so the socket-closed callback doesn't reconnect. Not atomicState: in a
 // driver, a state write-back at method exit overwrites atomicState keys written after the
@@ -56,6 +56,9 @@ import java.util.concurrent.atomic.AtomicInteger
 @Field static final ConcurrentHashMap<String, Long> DRAIN_LAST = new ConcurrentHashMap<>()
 // The last "status: closing" seen, keyed by device id, to confirm disconnect() closed the socket.
 @Field static final ConcurrentHashMap<String, Long> CLOSING_SEEN = new ConcurrentHashMap<>()
+// Gaps in the log stream since the hub or the code started, per device id: [gaps:, downMs:, downSince:].
+// Lines the hub logs during a gap never reach the bridge; the parent shows these on its main page.
+@Field static final ConcurrentHashMap<String, Map> GAPS = new ConcurrentHashMap<>()
 // Device ids whose code version has been checked since the last push: parse() runs per frame and
 // reading state there costs a deserialization.
 @Field static final ConcurrentHashMap<String, String> VERSION_CHECKED = new ConcurrentHashMap<>()
@@ -65,6 +68,7 @@ import java.util.concurrent.atomic.AtomicInteger
 @Field static final int QUEUE_CAP = 2000             // frames beyond this are dropped and counted
 @Field static final long BACKLOG_LIMIT_MS = 30000L   // queue at the cap this long: reconnect
 @Field static final int CLOSE_CONFIRM_SECS = 5
+@Field static final int PEER_DELAY_SECS = 20       // refreshPeers after the socket opens
 // Decrypted hub password, kept in memory only: decrypt() costs 350–830 ms. Keyed by device id;
 // value [ciphertext, plaintext].
 @Field static final ConcurrentHashMap<String, List<String>> PASSWORD_CACHE = new ConcurrentHashMap<>()
@@ -106,9 +110,9 @@ metadata {
             defaultValue: 30, range: "10..300"
         input name: "txtEnable", type: "bool",
             title: "Enable info logging", defaultValue: true
-        input name: "enableDebug", type: "bool",
+        input name: "debugEnable", type: "bool",
             title: "Enable debug logging", defaultValue: false, submitOnChange: true
-        input name: "enableTrace", type: "bool",
+        input name: "traceEnable", type: "bool",
             title: "Enable trace logging (very verbose)", defaultValue: false
     }
 }
@@ -129,13 +133,13 @@ void updated() {
     unschedule()      // before disconnect(), which schedules its own close check
     disconnect()
     initialize()
-    if (enableDebug || enableTrace) runIn(1800, "logsOff")
+    if (settings.debugEnable || settings.traceEnable) runIn(1800, "logsOff")
 }
 
 void logsOff() {
-    device.updateSetting("enableDebug", [value: "false", type: "bool"])
-    device.updateSetting("enableTrace", [value: "false", type: "bool"])
-    logWarn "Debug/trace logging auto-disabled"
+    device.updateSetting("debugEnable", [value: "false", type: "bool"])
+    device.updateSetting("traceEnable", [value: "false", type: "bool"])
+    logWarn "debug and trace logging disabled"
 }
 
 void uninstalled() {
@@ -154,6 +158,15 @@ void deviceTypeUpdated() {
 
 void initialize() {
     checkVersion(false)
+    // State and settings left by earlier versions. 1.0.9 renamed enableDebug and enableTrace to
+    // debugEnable and traceEnable, the names the shared logging helpers read.
+    ["intentionalDisconnect", "codeVersion", "reconnectAttempts"].each { state.remove(it) }
+    [enableDebug: "debugEnable", enableTrace: "traceEnable"].each { String old, String name ->
+        if (settings[old] != null) {
+            if (settings[old]) device.updateSetting(name, [value: "true", type: "bool"])
+            device.removeSetting(old)
+        }
+    }
     logDebug "initialize()"
 
     // Close any open socket first: connecting over an open one makes the old socket's close
@@ -172,25 +185,56 @@ void initialize() {
     atomicState.remove("logsReceived")
     state.remove("logsReceived")
 
+    gapDown(gaps(), now())
     sendEvent(name: "connectionStatus", value: "initializing")
 
     runIn(location.hub.uptime < STARTUP_DELAY_SECS ? STARTUP_DELAY_SECS : 2, "connect", [misfire: "ignore"])
     // Every minute, not every 5: the check also restarts a drain chain that died.
     runEvery1Minute("checkSilence")
+    schedule("0 ${new Random().nextInt(60)} 5 * * ?", "refreshPeers")
 }
 
-private void checkVersion(boolean reinit = true) {
+// Tells the parent which Log Monitor instances run on the hub this bridge reads, and which devices they
+// notify through, so their lines don't trigger notifications here: two hubs that read each other's logs
+// would otherwise answer each other's failed notifications. Read when the socket opens and daily; the
+// local hub reports none, its own guards being the parent's.
+void refreshPeers() {
+    String host = settings.hubAddress as String
+    if (isOwnHubAddress(host, location.hub.localIP as String)) {
+        parent?.setBridgePeers(device.deviceNetworkId, [apps: [], notifiers: []])
+        return
+    }
+    Map headers = [:]
+    if (hubUsername) {
+        String cookie = login(host)
+        if (cookie == null) return
+        if (cookie) headers.Cookie = cookie
+    }
+    try {
+        List<String> apps = []
+        httpGet([uri: "http://${host}", path: "/hub2/appsList", headers: headers, timeout: 15]) { resp -> apps = peerAppIds(resp.data) }
+        Set<String> notifiers = new LinkedHashSet<String>()
+        apps.each { String id ->
+            httpGet([uri: "http://${host}", path: "/installedapp/statusJson/${id}", headers: headers, timeout: 15]) { resp ->
+                notifiers.addAll(notifierIds(resp.data))
+            }
+        }
+        parent?.setBridgePeers(device.deviceNetworkId, [apps: apps, notifiers: notifiers as List])
+        logNet "Remote hub: ${apps.size()} Log Monitor instance(s), ${notifiers.size()} notification device(s)"
+    } catch (Exception e) {
+        // A hub with hub security and no username set answers with its login page; the guard then has nothing.
+        logDebug "Could not read the remote hub's Log Monitor instances: ${e.message}"
+    }
+}
+
+void checkVersion(boolean reinit = true) {
     if (state.version == CODE_VERSION) return
-    state.remove("intentionalDisconnect")
-    state.remove('codeVersion')
-    state.remove("reconnectAttempts")
     if (!reinit) {
         logVer "New version: ${CODE_VERSION} (was: ${state.version})"
         state.version = CODE_VERSION
         state.remove("reinitArmedAt")
         return
     }
-    // The version is recorded by initialize(), so a lost re-init job is scheduled again by a later event.
     if (now() - ((state.reinitArmedAt ?: 0L) as long) < 60000L) return
     state.reinitArmedAt = now()
     runIn(1, "updated", [misfire: "ignore"])
@@ -251,6 +295,7 @@ void disconnect() {
 
     unschedule("drain")
     clearFrames()
+    gapDown(gaps(), now())
     String key = device.id as String
     boolean wasConnected = state.wsConnected as boolean
     CLOSING_SEEN.remove(key)
@@ -300,6 +345,7 @@ void webSocketStatus(String message) {
     }
 
     if (message.contains("failure") || message.contains("error")) {
+        gapDown(gaps(), now())
         state.wsConnected = false
         unschedule("connectionStable")
         sendEvent(name: "connectionStatus", value: "error")
@@ -313,12 +359,14 @@ void webSocketStatus(String message) {
         // is this socket's (a secured hub can close right after the handshake).
         OWN_CLOSE_AT.remove(device.id.toString())
         unschedule("connect")
+        gapUp(gaps(), now())
         state.wsConnected = true
         state.lastConnectionTime = now()
         LAST_MESSAGE.put(device.id as String, now())
         FULL_SINCE.remove(device.id as String)
         runInMillis(DRAIN_INTERVAL_MS, "drain")
         runIn(STABLE_SECS, "connectionStable")
+        runIn(PEER_DELAY_SECS, "refreshPeers", [misfire: "ignore"])
         sendEvent(name: "connectionStatus", value: "connected")
         logInfo "WebSocket connected"
     } else if (message.contains("status: closing") || message.contains("status: closed")) {
@@ -327,6 +375,7 @@ void webSocketStatus(String message) {
             logNet "Ignoring the report of our own close (${message})"
             return
         }
+        gapDown(gaps(), now())
         boolean wasOpen = state.wsConnected
         Long openedAt = state.lastConnectionTime as Long
         state.wsConnected = false
@@ -399,8 +448,9 @@ private void processFrame(String message) {
         if (!logEntry?.type) return
 
         // Self-monitoring guard: skip own device logs. Ids repeat across hubs, so only a bridge on
-        // the local hub (no hubAddress) can be reading its own device.
-        if (logEntry.type == "dev" && logEntry.id?.toString() == device.id.toString() && !settings.hubAddress) return
+        // the local hub (blank, loopback or this hub's own address) can be reading its own device.
+        if (logEntry.type == "dev" && logEntry.id?.toString() == device.id.toString() &&
+            isOwnHubAddress(settings.hubAddress as String, location.hub.localIP as String)) return
 
         // Unescape HTML entities at the source — logsocket sends HTML-encoded text.
         // Remote hub connections via port 80 often double-encode entities (e.g. &amp;quot;).
@@ -516,8 +566,60 @@ static List<String> takeBatch(ConcurrentLinkedQueue<String> q, AtomicInteger dep
     return out
 }
 
+// True when a bridge address names the hub this code runs on: blank, loopback, localhost or the
+// hub's own IP, with any port. Same as LogMonitor.isOwnHubAddress.
+static boolean isOwnHubAddress(String address, String hubIp) {
+    String a = (address ?: "").trim().toLowerCase().replaceFirst(/^[a-z]+:\/\//, "")
+    int slash = a.indexOf('/')
+    if (slash >= 0) a = a.substring(0, slash)
+    String host = a.replaceFirst(/:\d+$/, "")
+    return !host || host == "127.0.0.1" || host == "localhost" || (hubIp && host == hubIp.trim().toLowerCase())
+}
+
+// The ids of the Log Monitor instances in a /hub2/appsList answer (the type name is fixed by the
+// code; a label can be anything). Anything but that answer gives none.
+static List<String> peerAppIds(Object appsList) {
+    List<String> ids = []
+    if (!(appsList instanceof Map)) return ids
+    Closure walk
+    walk = { List nodes ->
+        nodes.each { node ->
+            Map d = (node instanceof Map ? (node as Map).data : null) as Map
+            if (d?.type == "Log Monitor" && d.id != null) ids << d.id.toString()
+            if (node instanceof Map) walk(((node as Map).children ?: []) as List)
+        }
+    }
+    walk(((appsList as Map).apps ?: []) as List)
+    return ids
+}
+
+// The devices an app notifies through, from its /installedapp/statusJson answer: the device ids of its
+// capability.notification inputs.
+static List<String> notifierIds(Object statusJson) {
+    if (!(statusJson instanceof Map)) return []
+    Set<String> ids = new LinkedHashSet<String>()
+    (((statusJson as Map).appSettings ?: []) as List).each { s ->
+        if (s instanceof Map && (s as Map).type == "capability.notification") {
+            (((s as Map).deviceIdsForDeviceList ?: []) as List).each { ids << it.toString() }
+        }
+    }
+    return ids as List<String>
+}
+
 static boolean backlogExceeded(Long fullSince, long nowMs, long limitMs) {
     return fullSince != null && nowMs - fullSince > limitMs
+}
+
+// A gap starts when the socket closes, fails or is not yet open, and ends when it opens.
+static void gapDown(Map g, long nowMs) {
+    if (g.downSince == null) g.downSince = nowMs
+}
+
+static void gapUp(Map g, long nowMs) {
+    if (g.downSince == null) return
+    g.gaps = ((g.gaps ?: 0) as int) + 1
+    g.downMs = ((g.downMs ?: 0L) as long) + (nowMs - (g.downSince as long))
+    g.remove("downSince")
 }
 
 // End of pure helpers
@@ -534,6 +636,17 @@ int getLogsReceivedCount() {
 // Frames dropped because the queue was full; the parent shows it next to the received count.
 int getLogsDroppedCount() {
     return logsDropped().get()
+}
+
+// The gaps in the log stream, a copy, for the parent's main page.
+Map gapStats() {
+    return new HashMap(gaps())
+}
+
+private Map gaps() {
+    String key = device.id as String
+    GAPS.putIfAbsent(key, new ConcurrentHashMap<String, Object>())
+    return GAPS.get(key)
 }
 
 // ============================================================================
@@ -682,16 +795,16 @@ private AtomicInteger logsReceived() {
 //   ⬇️ Rx  ⬆️ Cmd  🔧 Cfg  🌐 Net  ⏰ Sched  📦 Ota  🏷️ Ver  ·  ⚠️ Warn  🛑 Error  🔬 Trace
 private String logp(String e) { "${e} ${device.displayName}: " }
 
-void logRx   (String m) { if (enableDebug) log.debug logp('⬇️') + m }
+void logRx   (String m) { if (debugEnable) log.debug logp('⬇️') + m }
 void logCmd  (String m) { if (txtEnable != false) log.info  logp('⬆️') + m }
 void logCfg  (String m) { if (txtEnable != false) log.info  logp('🔧') + m }
-void logNet  (String m) { if (enableDebug) log.debug logp('🌐') + m }
-void logSched(String m) { if (enableDebug) log.debug logp('⏰') + m }
+void logNet  (String m) { if (debugEnable) log.debug logp('🌐') + m }
+void logSched(String m) { if (debugEnable) log.debug logp('⏰') + m }
 void logOta  (String m) { if (txtEnable != false) log.info  logp('📦') + m }
 void logVer  (String m) { log.warn  logp('🏷️') + m }
 
 void logWarn (String m) { log.warn  logp('⚠️') + m }
 void logError(String m) { log.error logp('🛑') + m }
-void logTrace(String m) { if (enableTrace) log.trace logp('🔬') + m }
+void logTrace(String m) { if (traceEnable) log.trace logp('🔬') + m }
 void logInfo (String m) { if (txtEnable != false) log.info  "${device.displayName}: ${m}" }
-void logDebug(String m) { if (enableDebug) log.debug "${device.displayName}: ${m}" }
+void logDebug(String m) { if (debugEnable) log.debug "${device.displayName}: ${m}" }
