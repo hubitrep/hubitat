@@ -14,7 +14,7 @@
             "required": true,
             "oauth": false,
             "primary": true,
-            "version": "1.3.0"
+            "version": "1.3.1"
         }
     ],
     "drivers": [
@@ -24,8 +24,8 @@
             "namespace": "hubitrep",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/LogMonitor/LogMonitorBridge.groovy",
             "required": true,
-            "version": "1.0.9"
+            "version": "1.0.10"
         }
     ],
-    "releaseNotes": "1.2.7: app 1.3.0: a line that keeps repeating sends one notification, then reminders with a growing delay and a last notice when it stops; at most 20 notifications an hour (configurable), the rest sent as a summary every 15 minutes; filters can exclude devices and apps by ID; a rate limit of 0 means no limit; a pattern too slow to match is refused, and a slow filter is held to 250 ms a line; the log file is kept under a size limit (512 KB by default); with Hide private details, names past the 2,000-name list are sent as placeholders; Log Monitors and notifiers on a remote hub no longer trigger notifications here; the main page shows held-back lines, failed sends and writes, repeating incidents and a log file shared with another writer. Bridge 1.0.9: reports how often and how long it had no log stream."
+    "releaseNotes": "1.2.8: app 1.3.1: a Line accounting section on the main page shows where every line ended, with a Reset counts button; messages over 4,096 characters are cut, ending with a note of how many characters were cut; the first notification of a line is cut to 1,000 characters to fit Pushover, as the later ones are; at most 2,000 matched lines wait for their outputs, and the rest are dropped and counted; a value written after a secret-looking key without : or = (API key '...') is masked; with Hide private details, the app's own log line about each sent line is masked too; lines from a Log Monitor on another hub go to no output here; a new filter whose pattern is refused is not saved; the main page opens normally after a filter is deleted. Bridge 1.0.10: apostrophes arrive as logged; a device or app name containing &amp; or a similar entity is kept as written; its counts survive a reboot."
 }
