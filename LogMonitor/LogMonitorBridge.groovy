@@ -31,7 +31,14 @@ import java.util.concurrent.atomic.AtomicInteger
 @Field static final ConcurrentHashMap<String, Long> OWN_CLOSE_AT = new ConcurrentHashMap<>()
 @Field static final long OWN_CLOSE_WINDOW_MS = 5000L
 // Keyed by device id: @Field static is shared by every bridge device of this type.
-@Field static final ConcurrentHashMap<String, AtomicInteger> LOGS_RECEIVED = new ConcurrentHashMap<>()
+// Frame accounting, by device id: received = notWatched + queueDropped + queueCleared + noType + ownDevice
+// + passed + parseFailed + the frames still queued (or in the drain's hands). cut: messages cut to MAX_LINE_CHARS,
+// a note beside the balance, not a part of it. Longs, merged (the sandbox refuses AtomicLong). Never in
+// state: a driver method that touches state saves the whole store when it ends, over what other executions
+// wrote meanwhile (wsConnected among them). The parent saves them once a minute and hands them back after
+// a restart (savedFrameCounts).
+@Field static final ConcurrentHashMap<String, ConcurrentHashMap<String, Long>> FRAME_COUNTS = new ConcurrentHashMap<>()
+@Field static final ConcurrentHashMap<String, Long> FRAME_COUNTS_SINCE = new ConcurrentHashMap<>()
 // Reset only once a connection has stayed open STABLE_SECS: a hub that closes right after the
 // handshake (a secured hub refusing an unauthenticated logsocket) must still back off.
 @Field static final ConcurrentHashMap<String, AtomicInteger> RECONNECT_ATTEMPTS = new ConcurrentHashMap<>()
@@ -46,7 +53,6 @@ import java.util.concurrent.atomic.AtomicInteger
 @Field static final ConcurrentHashMap<String, ConcurrentLinkedQueue<String>> FRAMES = new ConcurrentHashMap<>()
 @Field static final ConcurrentHashMap<String, AtomicInteger> FRAMES_QUEUED = new ConcurrentHashMap<>()
 // Frames dropped because the queue was full, keyed by device id.
-@Field static final ConcurrentHashMap<String, AtomicInteger> LOGS_DROPPED = new ConcurrentHashMap<>()
 // "type/level" pairs the parent's filters want from this bridge, keyed by device id. Absent
 // (after a push or reboot) means keep every frame until drain() has fetched it from the parent.
 @Field static final ConcurrentHashMap<String, Set<String>> WANTED = new ConcurrentHashMap<>()
@@ -66,6 +72,7 @@ import java.util.concurrent.atomic.AtomicInteger
 @Field static final int DRAIN_BATCH = 200            // frames handed to the parent per drain()
 @Field static final long DRAIN_BUDGET_MS = 800L      // a drain() stops starting frames after this
 @Field static final int QUEUE_CAP = 2000             // frames beyond this are dropped and counted
+@Field static final int MAX_LINE_CHARS = 4096        // a longer message is cut, marked and counted (cut)
 @Field static final long BACKLOG_LIMIT_MS = 30000L   // queue at the cap this long: reconnect
 @Field static final int CLOSE_CONFIRM_SECS = 5
 @Field static final int PEER_DELAY_SECS = 20       // refreshPeers after the socket opens
@@ -149,7 +156,7 @@ void uninstalled() {
     OWN_CLOSE_AT.remove(device.id as String)
     PASSWORD_CACHE.remove(device.id as String)
     LAST_MESSAGE.remove(device.id as String)
-    [FRAMES, FRAMES_QUEUED, LOGS_DROPPED, WANTED, FULL_SINCE, DRAIN_LAST, CLOSING_SEEN, VERSION_CHECKED].each { it.remove(device.id as String) }
+    [FRAMES, FRAMES_QUEUED, FRAME_COUNTS, FRAME_COUNTS_SINCE, WANTED, FULL_SINCE, DRAIN_LAST, CLOSING_SEEN, VERSION_CHECKED].each { it.remove(device.id as String) }
 }
 
 void deviceTypeUpdated() {
@@ -177,13 +184,13 @@ void initialize() {
     try { interfaces.webSocket.close() } catch (Exception ignored) { }
     state.wsConnected = false
     reconnectAttempts().set(0)
-    logsReceived().set(0)
-    logsDropped().set(0)
     clearFrames()
     WANTED.remove(device.id as String)   // fetched again from the parent by the next drain()
 
     atomicState.remove("logsReceived")
     state.remove("logsReceived")
+    state.remove("frameCounts")        // kept by the parent now
+    state.remove("frameCountsSince")
 
     gapDown(gaps(), now())
     sendEvent(name: "connectionStatus", value: "initializing")
@@ -403,11 +410,14 @@ void parse(String message) {
         VERSION_CHECKED.put(key, CODE_VERSION)
         checkVersion()
     }
-    logsReceived().incrementAndGet()
+    count("received")
     LAST_MESSAGE.put(key, now())
 
-    if (!wantedFrame(message, WANTED.get(key))) return
-    if (!offerCapped(frames(), framesQueued(), QUEUE_CAP, message)) logsDropped().incrementAndGet()
+    if (!wantedFrame(message, WANTED.get(key))) {
+        count("notWatched")
+        return
+    }
+    if (!offerCapped(frames(), framesQueued(), QUEUE_CAP, message)) count("queueDropped")
 }
 
 // Called once a second while connected, by a runInMillis chain started when the socket opens.
@@ -438,41 +448,42 @@ void drain() {
 
 private void requeue(List<String> rest) {
     // Order across a rare overrun is not worth a deque: the rest goes behind what arrived meanwhile.
-    rest.each { String f -> offerCapped(frames(), framesQueued(), QUEUE_CAP, f) }
+    rest.each { String f -> if (!offerCapped(frames(), framesQueued(), QUEUE_CAP, f)) count("queueDropped") }
 }
 
 private void processFrame(String message) {
     try {
         Map logEntry = new JsonSlurper().parseText(message)
 
-        if (!logEntry?.type) return
+        if (!logEntry?.type) {
+            count("noType")
+            return
+        }
 
         // Self-monitoring guard: skip own device logs. Ids repeat across hubs, so only a bridge on
         // the local hub (blank, loopback or this hub's own address) can be reading its own device.
         if (logEntry.type == "dev" && logEntry.id?.toString() == device.id.toString() &&
-            isOwnHubAddress(settings.hubAddress as String, location.hub.localIP as String)) return
-
-        // Unescape HTML entities at the source — logsocket sends HTML-encoded text.
-        // Remote hub connections via port 80 often double-encode entities (e.g. &amp;quot;).
-        if (logEntry.msg) {
-            String msg = org.apache.commons.lang3.StringEscapeUtils.unescapeHtml4(logEntry.msg as String)
-            if (msg.contains("&")) {
-                msg = org.apache.commons.lang3.StringEscapeUtils.unescapeHtml4(msg)
-            }
-            logEntry.msg = msg
+            isOwnHubAddress(settings.hubAddress as String, location.hub.localIP as String)) {
+            count("ownDevice")
+            return
         }
-        if (logEntry.name) {
-            String name = org.apache.commons.lang3.StringEscapeUtils.unescapeHtml4(logEntry.name as String)
-            if (name.contains("&")) {
-                name = org.apache.commons.lang3.StringEscapeUtils.unescapeHtml4(name)
-            }
-            logEntry.name = name
+
+        // The socket sends the message HTML-escaped (the name comes as it is); undo exactly that, once.
+        if (logEntry.msg) {
+            String msg = unescapeLogText(logEntry.msg as String)
+            // No output needs more, and the app logs each line it sends: the hub's cost of logging a
+            // line grows faster than its length.
+            String cut = cutLine(msg, MAX_LINE_CHARS)
+            if (!cut.is(msg)) count("cut")
+            logEntry.msg = cut
         }
 
         logTrace "Rcv: [${logEntry.type}/${logEntry.level}] ${logEntry.name}"
 
         parent?.processLogEntry(device.deviceNetworkId, logEntry)
+        count("passed")
     } catch (Exception e) {
+        count("parseFailed")
         logDebug "Parse error: ${e.message}"
     }
 }
@@ -490,7 +501,7 @@ private void checkBacklog(String key) {
         FULL_SINCE.put(key, now())
     } else if (backlogExceeded(since, now(), BACKLOG_LIMIT_MS)) {
         FULL_SINCE.remove(key)
-        logWarn "Backlog at ${QUEUE_CAP} frames for over ${(BACKLOG_LIMIT_MS / 1000) as int} s (${logsDropped().get()} dropped); reconnecting"
+        logWarn "Backlog at ${QUEUE_CAP} frames for over ${(BACKLOG_LIMIT_MS / 1000) as int} s (${counted('queueDropped')} dropped); reconnecting"
         reconnect()
     }
 }
@@ -512,15 +523,43 @@ void setWanted(List<String> pairs) {
     else WANTED.put(device.id as String, new HashSet<String>(pairs))
 }
 
+// Polled out rather than cleared, so a frame parse() adds meanwhile is either counted here or stays queued.
 private void clearFrames() {
-    frames().clear()
-    framesQueued().set(0)
+    ConcurrentLinkedQueue<String> q = frames()
+    long n = 0L
+    while (q.poll() != null) {
+        framesQueued().decrementAndGet()
+        n++
+    }
+    if (n) count("queueCleared", n)
     FULL_SINCE.remove(device.id as String)
 }
 
 // ============================================================================
 // Pure helpers (extracted by tests/test-bridge-queue.groovy: no platform calls, no state)
 // ============================================================================
+
+// /logsocket escapes & < > " ' as &amp; &lt; &gt; &quot; &apos; and nothing else. This is the exact
+// inverse, in one pass: text that itself holds an entity (a driver logging "&quot;") arrives as
+// written. unescapeHtml4 would keep &apos; (not an HTML 4 entity), and a second pass would decode
+// entities the source wrote.
+// s cut to at most max characters, its end replaced by a note of how many were cut. Never splits a
+// surrogate pair. Returns s itself when it fits.
+static String cutLine(String s, int max) {
+    if (s == null || s.length() <= max) return s
+    String note = " [cut: ${s.length() - max} characters]"
+    int keep = max - note.length() - 4   // the count in the note grows by at most four digits below
+    if (keep > 0 && Character.isHighSurrogate(s.charAt(keep - 1))) keep--
+    note = " [cut: ${s.length() - keep} characters]"
+    return s.substring(0, Math.max(keep, 0)) + note
+}
+
+static String unescapeLogText(String s) {
+    if (s == null || s.indexOf('&') < 0) return s
+    return s.replaceAll(/&(amp|lt|gt|quot|apos);/) { String all, String n ->
+        n == 'amp' ? '&' : n == 'lt' ? '<' : n == 'gt' ? '>' : n == 'quot' ? '"' : "'"
+    }
+}
 
 // The value of a string field in a logsocket frame, without parsing it. A quote inside a value
 // is escaped (\") or HTML-escaped (&quot;), so a '"key":"' in a message can't be mistaken for
@@ -629,13 +668,27 @@ static void gapUp(Map g, long nowMs) {
  * Can be called by the parent app to display status without attribute overhead.
  */
 // Not a command: a parent calling a method that is also declared as a command gets null back.
-int getLogsReceivedCount() {
-    return logsReceived().get()
+long getLogsReceivedCount() {
+    return counted("received")
 }
 
 // Frames dropped because the queue was full; the parent shows it next to the received count.
-int getLogsDroppedCount() {
-    return logsDropped().get()
+long getLogsDroppedCount() {
+    return counted("queueDropped")
+}
+
+// The frame counts, a copy, with the frames still queued, for the parent's accounting.
+Map frameCounts() {
+    Map m = new HashMap(frameCountMap())
+    m.queued = (long) framesQueued().get()
+    m.since = FRAME_COUNTS_SINCE.get(device.id as String)
+    return m
+}
+
+// Called by the parent's Reset counts.
+void resetFrameCounts() {
+    frameCountMap().clear()
+    FRAME_COUNTS_SINCE.put(device.id as String, now())
 }
 
 // The gaps in the log stream, a copy, for the parent's main page.
@@ -779,17 +832,33 @@ private AtomicInteger framesQueued() {
     return FRAMES_QUEUED.get(key)
 }
 
-private AtomicInteger logsDropped() {
+// Loaded from the parent's last save the first time after a restart or code save.
+private ConcurrentHashMap<String, Long> frameCountMap() {
     String key = device.id as String
-    LOGS_DROPPED.putIfAbsent(key, new AtomicInteger())
-    return LOGS_DROPPED.get(key)
+    ConcurrentHashMap<String, Long> c = FRAME_COUNTS.get(key)
+    if (c != null) return c
+    c = new ConcurrentHashMap<String, Long>()
+    Map saved = null
+    try {
+        saved = parent?.savedFrameCounts(device.deviceNetworkId) as Map
+    } catch (Exception e) {
+        logDebug "No saved frame counts: ${e.message}"
+    }
+    ((saved?.counts ?: [:]) as Map).each { n, v -> c.put(n as String, v as Long) }
+    ConcurrentHashMap<String, Long> had = FRAME_COUNTS.putIfAbsent(key, c)
+    if (had != null) return had
+    FRAME_COUNTS_SINCE.putIfAbsent(key, (saved?.since ?: now()) as Long)
+    return c
 }
 
-private AtomicInteger logsReceived() {
-    String key = device.id as String
-    LOGS_RECEIVED.putIfAbsent(key, new AtomicInteger())
-    return LOGS_RECEIVED.get(key)
+private void count(String name, long n = 1L) {
+    frameCountMap().merge(name, n, { Long a, Long b -> a + b } as java.util.function.BiFunction)
 }
+
+private long counted(String name) {
+    return (frameCountMap().get(name) ?: 0L) as long
+}
+
 
 // ── Logging ───────────────────────────────────────────────────────────
 //   ⬇️ Rx  ⬆️ Cmd  🔧 Cfg  🌐 Net  ⏰ Sched  📦 Ota  🏷️ Ver  ·  ⚠️ Warn  🛑 Error  🔬 Trace

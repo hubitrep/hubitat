@@ -48,13 +48,26 @@ import java.util.regex.Pattern
 // The code version each instance has checked since the last push, so one log line runs checkVersion().
 @Field static final ConcurrentHashMap<String, String> VERSION_CHECKED = new ConcurrentHashMap<>()
 @Field static final int MAX_WORK_PER_PASS = 200
+// WORK holds matched lines only, at most MAX_MATCH_ITEMS per app (WORK_SIZE counts them: a queue's size() walks
+// it); a line past the cap is dropped and counted (e.workDropped, b:<dni>:workDropped, f:<id>:workDropped).
+@Field static final int MAX_MATCH_ITEMS = 2000
+@Field static final ConcurrentHashMap<String, AtomicInteger> WORK_SIZE = new ConcurrentHashMap<>()
+// Control work, merged so it can't pile up: tick, clearAliases (true), prune (the latest set to keep),
+// peers|<dni> ([peers: map or null]), post|<url> (results merged by mergePostResult).
+@Field static final ConcurrentHashMap<String, ConcurrentHashMap<String, Object>> CONTROL = new ConcurrentHashMap<>()
+// Parts of the alias list's daily read: three a read, one a Done; the cap guards a bug.
+@Field static final ConcurrentHashMap<String, ConcurrentLinkedQueue<Map>> NAMES_WORK = new ConcurrentHashMap<>()
+@Field static final int MAX_NAMES_WORK = 16
 // Last warn about a filter whose stored pattern no longer compiles, keyed "appId:filterId".
 // Loss costs one extra warn.
 @Field static final ConcurrentHashMap<String, Long> PATTERN_WARNED = new ConcurrentHashMap<>()
 @Field static final long PATTERN_WARN_INTERVAL_MS = 3600000L
 // Lines a filter matched but kept from its outputs by dedupe or the per-minute limit, keyed
 // "appId:filterId". In memory, like the match counts.
-@Field static final ConcurrentHashMap<String, Long> LIMITED = new ConcurrentHashMap<>()
+// Line accounting, per app: counter name -> count (see accountingBalances for the names). Longs, merged:
+// the sandbox refuses AtomicLong. Loaded from the drain's save on first use; COUNTS_SINCE is when they started.
+@Field static final ConcurrentHashMap<String, ConcurrentHashMap<String, Long>> COUNTS = new ConcurrentHashMap<>()
+@Field static final ConcurrentHashMap<String, Long> COUNTS_SINCE = new ConcurrentHashMap<>()
 // Last warn about a failed notification or file write, keyed "appId:what".
 @Field static final ConcurrentHashMap<String, Long> LOSS_WARNED = new ConcurrentHashMap<>()
 // Parsed filter id lists, keyed by their text; old texts stay until a code update, so the size is capped.
@@ -101,7 +114,9 @@ preferences {
 // Pages
 // ============================================================================
 
-Map mainPage() {
+// The hub can pass the parameters of the last link followed (a delete link's filterId) when it draws
+// this page next; without a Map parameter that render fails.
+Map mainPage(Map params = null) {
     savePendingBridge()
     savePendingFilter()
 
@@ -163,8 +178,6 @@ Map mainPage() {
             }
             List<String> fileLosses = fileLossText()
             if (fileLosses) paragraph fileLosses.join("<br>")
-            String since = countsSince()
-            if (since && filters) paragraph "<small>Counts since ${since}; they start again at a reboot or code update.</small>"
             if (filters.size() < MAX_FILTERS) {
                 href(name: "addFilter", page: "filterPage",
                     title: "Add New Filter",
@@ -172,12 +185,16 @@ Map mainPage() {
                     params: [filterIndex: -1])
             }
         }
+        section("Line accounting", hideable: true, hidden: true) {
+            paragraph accountingText()
+            input name: "resetCounts", type: "button", title: "Reset counts"
+        }
         section("Notifications") {
             input name: "notifyBudget", type: "number",
                 title: "Most notifications per hour, all filters together (0 = no limit)",
                 description: "Past it, notifications are held and sent as one summary per filter every 15 minutes",
                 defaultValue: DEFAULT_NOTIFY_BUDGET, range: "0..1000"
-            List<String> open = openIncidentLines((atomicState.incidents ?: [:]) as Map, (state.filters ?: []) as List<Map>)
+            List<String> open = openIncidentLines((drainStateLoad(atomicState.drainState as Map, [incidents: atomicState.incidents]).incidents ?: [:]) as Map, (state.filters ?: []) as List<Map>)
             if (open) paragraph "<b>Repeating now</b><br>" + open.join("<br>")
         }
         section("Log files") {
@@ -262,9 +279,8 @@ Map deleteBridgePage(Map params) {
         }
         bridges.remove(idx)
         state.bridges = bridges
-        Map peers = new LinkedHashMap((atomicState.bridgePeers ?: [:]) as Map)
-        if (peers.remove(br.dni) != null) atomicState.bridgePeers = peers
-        PEERS.remove(app.id.toString())
+        queueWork([kind: "peers", dni: br.dni, peers: null])
+        drain()
     }
 
     state.remove("editingBridgeIndex")
@@ -561,9 +577,9 @@ private void clearFilterRuntime(Map filter) {
     String key = filterKey(filter)
     RECENT_EVENTS.remove(key)
     EVENTS_THIS_MINUTE.remove(key)
-    LIMITED.remove(key)
     SLOW_PATTERNS.remove(key)
-    (RUNTIME.get(app.id.toString())?.counts as Map)?.remove(filter.id?.toString())
+    String prefix = "f:${filter.id}:".toString()
+    counts().keySet().removeIf { it.startsWith(prefix) }
 }
 
 private static Set<String> httpUrlKeys(List filters) {
@@ -601,7 +617,7 @@ void uninstalled() {
     NAME_ORDER.keySet().removeIf { it.startsWith("${app.id}:") }
     SLOW_PATTERNS.keySet().removeIf { it.startsWith("${app.id}:") }
     String k = app.id.toString()
-    [WORK, DRAINING, RUNTIME, VERSION_CHECKED, PEERS].each { Map m -> m.remove(k) }
+    [COUNTS, COUNTS_SINCE, WORK, WORK_SIZE, CONTROL, NAMES_WORK, DRAINING, RUNTIME, VERSION_CHECKED, PEERS].each { Map m -> m.remove(k) }
 }
 
 // ============================================================================
@@ -713,18 +729,26 @@ private void savePendingFilter() {
     int actualIdx = (idx >= 0) ? idx : filters.size()
     Map filter = buildFilterFromSettings(actualIdx)
     // A pattern that does not compile would end the filter loop for every entry. Keep the old one.
-    List<String> patternErrors = []
+    // A new filter with a refused pattern is not saved: an empty include pattern would match every line.
+    boolean isNewFilter = !(idx >= 0 && idx < filters.size())
+    List<String> refused = []
     ["includePattern": "Include", "excludePattern": "Exclude"].each { String key, String what ->
-        String old = (idx >= 0 && idx < filters.size()) ? (filters[idx][key] ?: "") : ""
+        String old = isNewFilter ? "" : (filters[idx][key] ?: "")
         String err = patternError(filter[key] as String)
         // Only a changed pattern is timed: one saved before this check keeps working as it did.
         if (!err && filter[key] != old) err = slowPatternError(filter[key] as String)
         if (err) {
             filter[key] = old
-            patternErrors << "${what} pattern not saved (${err}); the previous pattern was kept".toString()
+            refused << "${what} pattern refused (${err})".toString()
         }
     }
-    if (patternErrors) state.filterError = "Filter \"${filter.label}\": ${patternErrors.join('; ')}".toString()
+    if (refused && isNewFilter) {
+        state.filterError = "Filter \"${filter.label}\" not saved: ${refused.join('; ')}".toString()
+        state.remove("editingFilterIndex")
+        clearFilterSettings()
+        return
+    }
+    if (refused) state.filterError = "Filter \"${filter.label}\": ${refused.join('; ')}; the previous pattern was kept".toString()
     if (settings.fHttpUrl) {
         filter.httpUrlEnc = encrypt(settings.fHttpUrl as String)
         filter.httpUrlShown = maskUrl(settings.fHttpUrl as String)
@@ -831,12 +855,11 @@ private void pushWanted() {
 void setBridgePeers(String bridgeDni, Map peers) {
     Map v = [apps: ((peers?.apps ?: []) as List).collect { it.toString() }.sort(),
              notifiers: ((peers?.notifiers ?: []) as List).collect { it.toString() }.sort()]
-    Map all = new LinkedHashMap((atomicState.bridgePeers ?: [:]) as Map)
-    if (all[bridgeDni] == v) return
-    all[bridgeDni] = v
-    atomicState.bridgePeers = all
-    PEERS.remove(app.id.toString())
+    if (((atomicState.bridgePeers ?: [:]) as Map)[bridgeDni] == v) return
     logDebug "Bridge ${bridgeLabelForDni(bridgeDni)}: ${v.apps.size()} Log Monitor and ${v.notifiers.size()} notification device ids on its hub"
+    // atomicState is written on the drain thread only, so two executions never write it at once.
+    queueWork([kind: "peers", dni: bridgeDni, peers: v])
+    drain()
 }
 
 private Map peersFor(String bridgeDni) {
@@ -857,19 +880,34 @@ void processLogEntry(String bridgeDni, Map logEntry) {
         migrateFilters()   // before the re-init, so this and the next lines see migrated filters
         checkVersion()
     }
-    // Self-monitoring guard: skip own app logs. Ids repeat across hubs, so only a local bridge's entry is ours.
-    if (logEntry.type == "app" && logEntry.id?.toString() == app.id.toString() &&
-        isLocalBridge((state.bridges ?: []) as List<Map>, bridgeDni, location.hub.localIP as String)) return
+    // Loop guard: own app lines, and a peer hub's Log Monitor lines. Ids repeat across hubs, so which
+    // ids count depends on whether the bridge reads this hub.
+    count("e.admitted")
+    if (logEntry.type == "app") {
+        boolean local = isLocalBridge((state.bridges ?: []) as List<Map>, bridgeDni, location.hub.localIP as String)
+        if (ownAppLine(logEntry, local, app.id.toString(), local ? null : peersFor(bridgeDni))) {
+            count("e.ownLine")
+            return
+        }
+    }
 
     List<Map> filters = state.filters
-    if (!filters) return
+    if (!filters) {
+        count("e.noFilters")
+        return
+    }
 
     List filterIds = []
     List limitedIds = []
     for (Map filter : filters) {
         // Check bridge source filter
+        String f = "f:${filter.id}:".toString()
+        count(f + "seen")
         String filterBridge = filter.bridgeDni as String
-        if (filterBridge && filterBridge != bridgeDni) continue
+        if (filterBridge && filterBridge != bridgeDni) {
+            count(f + "otherBridge")
+            continue
+        }
         boolean matched
         String key = filterKey(filter)
         Map slow = SLOW_PATTERNS.get(key)
@@ -882,13 +920,21 @@ void processLogEntry(String bridgeDni, Map logEntry) {
             if (warnDue(PATTERN_WARNED, "${app.id}:${filter.id}".toString(), now(), PATTERN_WARN_INTERVAL_MS)) {
                 logWarn "${filter.label}: include or exclude pattern is not a valid regex (${e.description}); the filter is skipped until it is edited"
             }
+            count(f + "patternError")
             continue
         } catch (IllegalStateException e) {
-            if (e.message != REGEX_TIMEOUT) throw e
+            if (e.message != REGEX_TIMEOUT) {
+                matchFailed(filter, f, e)
+                continue
+            }
+            count(f + "patternTimeout")
             slow.timeouts = ((slow.timeouts ?: 0L) as long) + 1
             if (warnDue(PATTERN_WARNED, "${app.id}:${filter.id}:limit".toString(), now(), PATTERN_WARN_INTERVAL_MS)) {
                 logWarn "${filter.label}: a line took its patterns over ${MATCH_LIMIT_MS} ms and was skipped; simplify the pattern"
             }
+            continue
+        } catch (Exception e) {
+            matchFailed(filter, f, e)
             continue
         }
         long took = now() - started
@@ -897,19 +943,47 @@ void processLogEntry(String bridgeDni, Map logEntry) {
             SLOW_PATTERNS.put(key, [patterns: patternsOf(filter), ms: took, at: now(), timeouts: 0L])
             logWarn "${filter.label}: its patterns took ${took} ms on one line; from now on each line gets at most ${MATCH_LIMIT_MS} ms"
         }
-        if (!matched) continue
+        if (!matched) {
+            count(f + "noMatch")
+            continue
+        }
         // A line held back by dedupe or the limit still counts in its incident, so a storm of one
         // line can't hide a new one; it goes to no other output.
-        if (isDuplicate(logEntry, filter) || isRateLimited(filter)) {
-            LIMITED.merge(filterKey(filter), 1L, { Long a, Long b -> a + b } as java.util.function.BiFunction)
-            if (!limitedLineCounts(filter)) continue
+        boolean held
+        try {
+            held = isDuplicate(logEntry, filter) || isRateLimited(filter)
+        } catch (Exception e) {
+            matchFailed(filter, f, e)
+            continue
+        }
+        if (held) {
+            if (!limitedLineCounts(filter)) {
+                count(f + "limitedDropped")
+                continue
+            }
+            count(f + "limitedForIncident")
             limitedIds << filter.id
+        } else {
+            count(f + "taken")
         }
         filterIds << filter.id
     }
-    if (!filterIds) return
-    queueWork([kind: "match", entry: logEntry, bridgeDni: bridgeDni, filterIds: filterIds, limitedIds: limitedIds, at: now()])
+    if (!filterIds) {
+        count("e.unmatched")
+        return
+    }
+    if (queueWork([kind: "match", entry: logEntry, bridgeDni: bridgeDni, filterIds: filterIds, limitedIds: limitedIds, at: now()])) {
+        count("e.matched")
+    }
     drain()
+}
+
+// A filter whose matching threw for this line: skipped for it, counted, the other filters still run.
+private void matchFailed(Map filter, String f, Exception e) {
+    count(f + "failed")
+    if (warnDue(PATTERN_WARNED, "${app.id}:${filter.id}:failed".toString(), now(), PATTERN_WARN_INTERVAL_MS)) {
+        logWarn "${filter.label}: checking a line failed (${maskSecrets(e.message)}); the line was skipped for this filter"
+    }
 }
 
 // The text, read through a wrapper that throws IllegalStateException(REGEX_TIMEOUT) once the deadline
@@ -946,8 +1020,117 @@ private String slowPatternError(String text) {
 // Queued work
 // ============================================================================
 
-private void queueWork(Map item) {
-    WORK.computeIfAbsent(app.id.toString(), { String k -> new ConcurrentLinkedQueue<Map>() } as java.util.function.Function).add(item)
+private boolean queueWork(Map item) {
+    String k = app.id.toString()
+    switch (item.kind) {
+        case "match":
+            AtomicInteger size = WORK_SIZE.computeIfAbsent(k, { String x -> new AtomicInteger() } as java.util.function.Function)
+            if (size.incrementAndGet() > MAX_MATCH_ITEMS) {
+                size.decrementAndGet()
+                countWorkDropped(k, item)
+                return false
+            }
+            workQueue(k).add(item)
+            return true
+        case "names":
+            ConcurrentLinkedQueue<Map> nq = NAMES_WORK.computeIfAbsent(k, { String x -> new ConcurrentLinkedQueue<Map>() } as java.util.function.Function)
+            if (nq.size() >= MAX_NAMES_WORK) {
+                logWarn "Name aliases: ${nq.size()} reads of the hub's names are already waiting; this one is skipped"
+                return false
+            }
+            nq.add(item)
+            return true
+    }
+    ConcurrentHashMap<String, Object> c = CONTROL.computeIfAbsent(k, { String x -> new ConcurrentHashMap<String, Object>() } as java.util.function.Function)
+    switch (item.kind) {
+        case "post":
+            c.compute("post|${item.url ?: ''}".toString(), { String x, Object old -> mergePostResult(old as Map, item) } as java.util.function.BiFunction)
+            break
+        case "peers":
+            c.put("peers|${item.dni}".toString(), [peers: item.peers])
+            break
+        case "prune":
+            c.put("prune", new HashSet((item.keep ?: []) as Collection))
+            break
+        case "clearAliases":
+            NAMES_WORK.get(k)?.clear()   // the last request wins, as it did when both shared one queue
+            c.put("clearAliases", Boolean.TRUE)
+            break
+        default:
+            c.put(item.kind as String, Boolean.TRUE)
+    }
+    return true
+}
+
+// The app's counters, loaded from the drain's last save the first time they are used after a restart.
+private ConcurrentHashMap<String, Long> counts() {
+    String k = app.id.toString()
+    ConcurrentHashMap<String, Long> c = COUNTS.get(k)
+    if (c != null) return c
+    Map saved = (atomicState.drainState as Map) ?: [:]
+    c = new ConcurrentHashMap<String, Long>()
+    ((saved.counts ?: [:]) as Map).each { n, v -> c.put(n as String, v as Long) }
+    ConcurrentHashMap<String, Long> had = COUNTS.putIfAbsent(k, c)
+    if (had != null) return had
+    COUNTS_SINCE.putIfAbsent(k, (saved.countsSince ?: now()) as Long)
+    return c
+}
+
+private void count(String name, long n = 1L) {
+    counts().merge(name, n, { Long a, Long b -> a + b } as java.util.function.BiFunction)
+}
+
+private long counted(String name) {
+    return (counts().get(name) ?: 0L) as long
+}
+
+private void resetCounts() {
+    counts().clear()
+    COUNTS_SINCE.put(app.id.toString(), now())
+    getChildDevices()?.each { dev ->
+        try { dev.resetFrameCounts() } catch (Exception e) { logDebug "Bridge ${dev}: counts not reset (${e.message})" }
+    }
+    queueWork([kind: "tick"])   // the next pass saves the reset
+    drain()
+}
+
+private ConcurrentLinkedQueue<Map> workQueue(String k) {
+    return WORK.computeIfAbsent(k, { String x -> new ConcurrentLinkedQueue<Map>() } as java.util.function.Function)
+}
+
+// The next matched line, with the queue's count kept in step.
+private Map pollMatch(ConcurrentLinkedQueue<Map> q) {
+    Map item = q.poll()
+    if (item != null) WORK_SIZE.get(app.id.toString())?.decrementAndGet()
+    return item
+}
+
+private void countWorkDropped(String k, Map item) {
+    count("e.workDropped")
+    count("b:${item.bridgeDni}:workDropped".toString())
+    ((item.filterIds ?: []) as List).each { count("f:${it}:workDropped".toString()) }
+}
+
+private boolean workPending(String k) {
+    ConcurrentLinkedQueue<Map> q = WORK.get(k)
+    return (q != null && !q.isEmpty()) || CONTROL.get(k)?.size() || NAMES_WORK.get(k)?.size()
+}
+
+// POST results for one URL since the drain last looked: counts, and the last result, which decides
+// whether the URL backs off.
+static Map mergePostResult(Map old, Map r) {
+    Map m = old != null ? new LinkedHashMap(old) : [url: r.url, ok: 0, failed: 0, stop: false]
+    if (r.ok) m.ok = (m.ok as int) + 1
+    else {
+        m.failed = (m.failed as int) + 1
+        if ((r.status as int) in HTTP_STOP_STATUSES) m.stop = true
+    }
+    m.lastOk = r.ok as boolean
+    m.shown = r.shown
+    m.status = r.status
+    m.reason = r.reason ?: m.reason
+    m.retryAfter = r.ok ? m.retryAfter : r.retryAfter
+    return m
 }
 
 // One thread at a time does the queued work, as a serial executor does: a caller that finds another
@@ -955,11 +1138,10 @@ private void queueWork(Map item) {
 // letting go, so an item added after its last poll is not stranded.
 private void drain() {
     String k = app.id.toString()
-    ConcurrentLinkedQueue<Map> q = WORK.get(k)
-    while (q != null && !q.isEmpty()) {
+    while (workPending(k)) {
         if (DRAINING.putIfAbsent(k, Boolean.TRUE) != null) return
         try {
-            drainPass(q)
+            drainPass(workQueue(k))
         } finally {
             DRAINING.remove(k)
         }
@@ -973,17 +1155,19 @@ private Map runtime() {
     if (rt != null) return rt
     if (!state.aliasSalt) atomicState.aliasSalt = UUID.randomUUID().toString()
     // Match counts live in memory only, so they start again at a reboot or code update; since says when.
-    Map hold = (atomicState.notifyHold ?: [:]) as Map
+    Map saved = drainStateLoad(atomicState.drainState as Map,
+                               [notifyHold: atomicState.notifyHold, incidents: atomicState.incidents, httpBackoff: state.httpBackoff])
+    Map hold = (saved.notifyHold ?: [:]) as Map
     Map<String, String> aliases = new LinkedHashMap<String, String>((state.nameAliases ?: [:]) as Map)
     Map<String, Integer> seen = new HashMap<String, Integer>()
     ((state.nameSeen ?: [:]) as Map).each { n, d -> seen.put(n as String, d as Integer) }
     // Aliases saved by earlier versions have no day; they count as seen today, so the first cleanup keeps them.
     if (state.nameSeen == null) aliases.keySet().each { String n -> seen.put(n, epochDay(now())) }
-    rt = [counts: new ConcurrentHashMap<String, Long>(), since: now(), aliases: aliases, seen: seen, seed: [:], aliasSavedAt: 0L,
-          backoff: new HashMap<String, Map>((state.httpBackoff ?: [:]) as Map), salt: atomicState.aliasSalt as String,
-          incidents: loadIncidents(), sent: ((hold.sent ?: []) as List).collect { it as Long },
+    rt = [aliases: aliases, seen: seen, seed: [:], aliasSavedAt: 0L,
+          backoff: new HashMap<String, Map>((saved.httpBackoff ?: [:]) as Map), salt: atomicState.aliasSalt as String,
+          incidents: copyIncidents((saved.incidents ?: [:]) as Map), legacyKeys: saved.legacy, sent: ((hold.sent ?: []) as List).collect { it as Long },
           held: loadHeld((hold.held ?: [:]) as Map), digestAt: (hold.digestAt ?: 0L) as long,
-          notifyErrors: new ConcurrentHashMap<String, Long>(), fileErrors: new ConcurrentHashMap<String, Map>()]
+          fileErrors: new ConcurrentHashMap<String, Map>()]
     RUNTIME.put(k, rt)
     return rt
 }
@@ -1002,16 +1186,16 @@ private static Map loadHeld(Map saved) {
 static int epochDay(long ms) { return (int) (ms.intdiv(86400000L)) }
 
 // Saved incidents, copied so the drain thread owns its maps.
-private Map<String, Map> loadIncidents() {
+private static Map<String, Map> copyIncidents(Map saved) {
     Map<String, Map> m = new LinkedHashMap<>()
-    ((atomicState.incidents ?: [:]) as Map).each { k, v -> m.put(k as String, new LinkedHashMap((v ?: [:]) as Map)) }
+    saved.each { k, v -> m.put(k as String, new LinkedHashMap((v ?: [:]) as Map)) }
     return m
 }
 
 private String filterLosses(Map filter) {
-    Map rt = RUNTIME.get(app.id.toString())
-    long limited = (LIMITED.get(filterKey(filter)) ?: 0L) as long
-    long failed = ((rt?.notifyErrors as Map)?.get(filter.id?.toString()) ?: 0L) as long
+    String f = "f:${filter.id}:".toString()
+    long limited = counted(f + "limitedForIncident") + counted(f + "limitedDropped")
+    long failed = counted(f + "threw")
     Map slow = SLOW_PATTERNS.get(filterKey(filter))
     if (slow != null && slow.patterns != patternsOf(filter)) slow = null
     return [filterLossNote(limited, failed, limitedLineCounts(filter)), slowPatternNote(slow)].findAll { it }.join("\n")
@@ -1025,8 +1209,116 @@ private List<String> fileLossText() {
         (shared ? fileSharedLines(shared, now(), location.timeZone) : [])
 }
 
+// Each bridge's frame counts and since, for the save. A bridge that can't answer keeps its last saved counts.
+private Map collectFrameCounts() {
+    Map saved = ((atomicState.drainState as Map)?.bridgeCounts ?: [:]) as Map
+    Map out = [:]
+    ((state.bridges ?: []) as List<Map>).each { Map br ->
+        String dni = br.dni as String
+        try {
+            Map c = getChildDevice(dni)?.frameCounts() as Map
+            if (c != null) {
+                Map counts = new HashMap(c)
+                Long since = counts.remove("since") as Long
+                counts.remove("queued")
+                out[dni] = [counts: counts, since: since]
+                return
+            }
+        } catch (Exception e) {
+            logDebug "Bridge ${br.label}: frame counts not read (${e.message})"
+        }
+        if (saved[dni]) out[dni] = saved[dni]
+    }
+    return out
+}
+
+// Called by a bridge (not a command) after a restart: its counts as last saved, [counts:, since:], or null.
+Map savedFrameCounts(String bridgeDni) {
+    return (((atomicState.drainState as Map)?.bridgeCounts ?: [:]) as Map)[bridgeDni] as Map
+}
+
+void appButtonHandler(String btn) {
+    if (btn == "resetCounts") resetCounts()
+}
+
+// The balances as the main page shows them: each total, what it splits into, and what is still on its way.
+private String accountingText() {
+    Map<String, Map> bridgeCounts = [:]
+    Map<String, String> labels = [:]
+    ((state.bridges ?: []) as List<Map>).each { Map br ->
+        ChildDeviceWrapper dev = getChildDevice(br.dni as String)
+        labels["b:${br.dni}".toString()] = br.label as String
+        try {
+            if (dev) bridgeCounts[br.dni as String] = dev.frameCounts() as Map
+        } catch (Exception e) {
+            logDebug "Bridge ${br.label}: no frame counts (${e.message})"
+        }
+    }
+    List<Map> filters = (state.filters ?: []) as List<Map>
+    filters.each { Map f -> labels["f:${f.id}".toString()] = f.label as String }
+    String k = app.id.toString()
+    long waiting = (WORK_SIZE.get(k)?.get() ?: 0) as long
+    List<Map> rows = accountingBalances(new HashMap(counts()), bridgeCounts, filters.collect { it.id?.toString() }, waiting)
+    List<String> out = rows.collect { Map b -> balanceLine(b, labels) }
+    out << "<small>Counts since ${countsSince()}. A line still queued or being sent, or a POST not yet answered, shows as on its way; with no lines arriving and nothing queued that is 0, so any other number is a lost line.</small>".toString()
+    return out.join("<br>")
+}
+
+static String balanceLine(Map b, Map<String, String> labels) {
+    String who = labels[b.scope as String] ?: (b.scope == "e" ? "All bridges" : b.scope as String)
+    if ((b.scope as String).startsWith("file:")) who = "File ${(b.scope as String).substring(5)}"
+    String parts = (b.parts as Map).findAll { k, v -> v }.collect { k, v -> "${v} ${k}" }.join(", ")
+    String pending = b.pending ? "; <b>${b.pending} on its way</b>" : ""
+    String note = b.note ? " (${b.note})" : ""
+    return "${who}, ${b.name}: ${b.total}${parts ? ' = ' + parts : ''}${pending}${note}".toString()
+}
+
+// The four balances of the test plan's claim 1, from the app's counts (name -> n), each bridge's frame
+// counts (dni -> map) and the matched lines waiting. pending = total - the sum of its parts: lines
+// still on their way. With nothing arriving and nothing queued it is 0; anything else is a lost line.
+static List<Map> accountingBalances(Map counts, Map<String, Map> bridges, List<String> filterIds, long waiting) {
+    Closure<Long> n = { String key -> ((counts[key] ?: 0L) as long) }
+    List<Map> out = []
+    Closure add = { String scope, String name, long total, Map parts ->
+        long sum = (parts.values().sum() ?: 0L) as long
+        out << [scope: scope, name: name, total: total, parts: parts, pending: total - sum]
+    }
+    bridges.each { String dni, Map c ->
+        Closure<Long> b = { String key -> ((c[key] ?: 0L) as long) }
+        add("b:${dni}".toString(), "frames", b("received"), ["not watched": b("notWatched"), "dropped, queue full": b("queueDropped"),
+            "cleared at reconnect": b("queueCleared"), "without a type": b("noType"), "its own device": b("ownDevice"),
+            "passed": b("passed"), "failed": b("parseFailed"), "queued": b("queued")])
+        out.last().note = b("cut") ? "${b('cut')} cut to their first 4096 characters".toString() : null
+    }
+    add("e", "lines", n("e.admitted"), ["Log Monitor's own": n("e.ownLine"), "no filters": n("e.noFilters"),
+        "no filter took": n("e.unmatched"), "matched": n("e.matched"), "dropped, outputs behind": n("e.workDropped")])
+    filterIds.each { String id ->
+        String f = "f:${id}:"
+        String scope = "f:${id}"
+        add(scope, "lines seen", n(f + "seen"), ["other bridge": n(f + "otherBridge"), "bad pattern": n(f + "patternError"),
+            "pattern too slow": n(f + "patternTimeout"), "check failed": n(f + "failed"), "no match": n(f + "noMatch"),
+            "taken": n(f + "taken"), "held back, counted in incidents": n(f + "limitedForIncident"),
+            "held back": n(f + "limitedDropped")])
+        add(scope, "to its outputs", n(f + "taken") + n(f + "limitedForIncident"), ["dropped, outputs behind": n(f + "workDropped"),
+            "done": n(f + "executed"), "filter deleted first": n(f + "filterGone"), "outputs failed": n(f + "itemFailed")])
+        add(scope, "notification", n(f + "executed"), ["off": n(f + "notifyOff"), "loop guard": n(f + "loopGuarded"),
+            "repeat of an open incident": n(f + "merged"), "held for a summary": n(f + "held"), "sent": n(f + "sent")])
+        if (n(f + "postIssued") || n(f + "postPaused") || n(f + "postThrew")) {
+            add(scope, "POSTs", n(f + "postIssued"), ["ok": n(f + "postOk"), "failed": n(f + "postFailed")])
+        }
+    }
+    counts.keySet().findAll { (it as String).startsWith("file:") && (it as String).endsWith(":rows") }.sort().each { String key ->
+        String file = key.substring(0, key.length() - 5)
+        add(file, "rows", n(key), ["written": n(file + ":written"), "file unreadable": n(file + ":lostReadFailed"),
+            "write failed": n(file + ":lostWriteFailed"), "cut by the size limit": n(file + ":cutBySize")])
+    }
+    out.find { it.scope == "e" }?.waiting = waiting
+    return out
+}
+
 private String countsSince() {
-    Long since = RUNTIME.get(app.id.toString())?.since as Long
+    counts()
+    Long since = COUNTS_SINCE.get(app.id.toString())
     return since != null ? new Date(since).format("MMM d HH:mm", location.timeZone) : null
 }
 
@@ -1041,11 +1333,10 @@ private String bridgeGapNote(ChildDeviceWrapper dev) {
 }
 
 private String matchedText(Map filter) {
-    Map rt = RUNTIME.get(app.id.toString())
-    if (rt == null || filter == null) return "Events matched: 0 since the last restart or code update"
-    long n = (((rt.counts as Map)[filter.id?.toString()] ?: 0L) as Long)
-    String since = new Date(rt.since as long).format("MMM d HH:mm", location.timeZone)
-    return "Events matched: ${n} since ${since}".toString()
+    if (filter == null) return ""
+    String f = "f:${filter.id}:".toString()
+    long n = counted(f + "taken") + counted(f + "limitedForIncident") + counted(f + "limitedDropped")
+    return "Events matched: ${n} since ${countsSince()}".toString()
 }
 
 private void drainPass(ConcurrentLinkedQueue<Map> q) {
@@ -1053,9 +1344,10 @@ private void drainPass(ConcurrentLinkedQueue<Map> q) {
     Map<String, StringBuilder> rows = [:]   // file name -> rows, written once per pass
     Set<String> dirty = [] as Set
     List<Map> filters = (state.filters ?: []) as List<Map>
+    runControl(rt, filters, dirty)
     Map item
     int n = 0
-    while (n < MAX_WORK_PER_PASS && (item = q.poll()) != null) {
+    while (n < MAX_WORK_PER_PASS && (item = pollMatch(q)) != null) {
         n++
         try {
             switch (item.kind) {
@@ -1064,45 +1356,33 @@ private void drainPass(ConcurrentLinkedQueue<Map> q) {
                     Set<String> limited = ((item.limitedIds ?: []) as List).collect { it?.toString() } as Set
                     (item.filterIds as List).each { id ->
                         Map filter = filters.find { it.id?.toString() == id?.toString() }
-                        if (filter) executeOutputs(item, filter, views, rt, rows, id?.toString() in limited)
-                    }
-                    if (views.learned) rt.aliasDirty = true
-                    break
-                case "names":
-                    if (registerNames(rt, item.names as List, (item.skip ?: []) as List)) dirty << "aliases"
-                    if (item.seed != null && seedPart(rt.seed as Map, item.seed.toString(), item.part as String, item.names as List)) {
-                        int dropped = pruneNames(rt.aliases as Map, rt.seen as Map, (rt.seed as Map).names as Set, epochDay(now()))
-                        (rt.seed as Map).clear()
-                        if (dropped) {
-                            NAME_ORDER.keySet().removeIf { it.startsWith("${app.id}:") }
-                            dirty << "aliases"
-                            logDebug "Name aliases: ${dropped} names no longer on the hub or in the logs dropped"
+                        if (!filter) {
+                            count("f:${id}:filterGone".toString())
+                            return
+                        }
+                        try {
+                            executeOutputs(item, filter, views, rt, rows, id?.toString() in limited)
+                            count("f:${id}:executed".toString())
+                        } catch (Exception e) {
+                            count("f:${id}:itemFailed".toString())
+                            if (warnDue(LOSS_WARNED, "${app.id}:item:${id}".toString(), now(), PATTERN_WARN_INTERVAL_MS)) {
+                                logWarn "${filter.label}: a matched line's outputs failed (${maskSecrets(e.message)})"
+                            }
                         }
                     }
-                    break
-                case "clearAliases":
-                    (rt.aliases as Map).clear()
-                    (rt.seen as Map).clear()
-                    NAME_ORDER.keySet().removeIf { it.startsWith("${app.id}:") }
-                    dirty << "aliases"
-                    break
-                case "post":
-                    recordPostResult(rt, item)
-                    dirty << "backoff"
-                    break
-                case "tick":
-                    incidentTick(rt, filters)
-                    if (rt.incTouched) dirty << "incidents"
-                    if (rt.notifyChanged) dirty << "notify"
-                    break
-                case "prune":
-                    Set keep = (item.keep ?: []) as Set
-                    if ((rt.backoff as Map).keySet().removeIf { !(it in keep) }) dirty << "backoff"
+                    if (views.learned) rt.aliasDirty = true
                     break
             }
         } catch (Exception e) {
             logWarn "Queued ${item.kind} failed: ${maskSecrets(e.message)}"
         }
+    }
+    long dropped = counted("e.workDropped")
+    long warned = (rt.dropWarnedAt ?: 0L) as long
+    if (dropped < warned) rt.dropWarnedAt = warned = 0L   // counts were reset
+    if (dropped > warned && warnDue(LOSS_WARNED, "${app.id}:work".toString(), now(), 3600000L)) {
+        logWarn "${dropped - warned} matched lines were dropped: ${MAX_MATCH_ITEMS} were already waiting for the outputs"
+        rt.dropWarnedAt = dropped
     }
     rows.each { String file, StringBuilder sb -> appendToFile(rt, file, sb.toString()) }
     // atomicState, written while this thread holds the drain: a state write would be saved when this
@@ -1125,21 +1405,117 @@ private void drainPass(ConcurrentLinkedQueue<Map> q) {
         rt.aliasDirty = false
         rt.aliasSavedAt = now()
     }
-    if ("backoff" in dirty) atomicState.httpBackoff = new HashMap(rt.backoff as Map)
-    if ("notify" in dirty) {
-        // Saved once a minute at most (the tick), so a reboot or code update keeps the hour's budget and
-        // the summaries not yet sent.
-        Map held = [:]
-        (rt.held as Map).each { id, Map h -> held[id] = [counts: new LinkedHashMap(h.counts as Map), dropped: h.dropped] }
-        atomicState.notifyHold = [sent: new ArrayList(rt.sent as List), held: held, digestAt: rt.digestAt]
-        rt.notifyChanged = false
-    }
+    // The budget, held notifications, incidents and POST backoff are one key, written when any of them
+    // changed (the budget at most once a minute, on the tick): a reboot or code update keeps them.
     if (rt.incChanged) dirty << "incidents"
-    if ("incidents" in dirty) {
-        atomicState.incidents = new LinkedHashMap(rt.incidents as Map)
+    // Counts ride along: with every change, and at least once a minute (the tick) while they move. The
+    // bridges' counts are saved here too: a driver can't save its own safely (see the bridge's FRAME_COUNTS).
+    Map bridgeCounts = "tick" in dirty ? collectFrameCounts() : (rt.bridgeCounts ?: [:]) as Map
+    if ("tick" in dirty && [counts(), bridgeCounts].hashCode() != rt.countsSavedHash) dirty << "counts"
+    if (dirty.any { it in ["backoff", "notify", "incidents", "counts"] }) {
+        rt.countsSavedHash = [counts(), bridgeCounts].hashCode()
+        rt.bridgeCounts = bridgeCounts
+        atomicState.drainState = drainStateSnapshot(rt) + [counts: new HashMap(counts()), countsSince: COUNTS_SINCE.get(app.id.toString()),
+                                                           bridgeCounts: bridgeCounts]
+        rt.notifyChanged = false
         rt.incChanged = false
         rt.incTouched = false
+        if (rt.legacyKeys) {
+            ["notifyHold", "incidents", "httpBackoff"].each { atomicState.remove(it) }
+            rt.legacyKeys = false
+        }
     }
+}
+
+// Control work, all of it, before the pass's matched lines: peers, POST results, then prune (so a result
+// for a URL just removed doesn't bring its backoff back), clearAliases, the alias reads, then the tick.
+private void runControl(Map rt, List<Map> filters, Set<String> dirty) {
+    String k = app.id.toString()
+    ConcurrentHashMap<String, Object> c = CONTROL.get(k)
+    List<String> keys = c != null ? (c.keySet() as List<String>) : []
+    keys.findAll { it.startsWith("peers|") }.each { String key ->
+        Map v = c.remove(key) as Map
+        if (v == null) return
+        control("peers") {
+            Map all = applyPeers((atomicState.bridgePeers ?: [:]) as Map, key.substring(6), v.peers as Map)
+            if (all != null) {
+                atomicState.bridgePeers = all
+                PEERS.remove(k)
+            }
+        }
+    }
+    keys.findAll { it.startsWith("post|") }.each { String key ->
+        Map r = c.remove(key) as Map
+        if (r == null) return
+        control("post") {
+            recordPostResult(rt, r)
+            dirty << "backoff"
+        }
+    }
+    Set keep = c?.remove("prune") as Set
+    if (keep != null) control("prune") {
+        if ((rt.backoff as Map).keySet().removeIf { !(it in keep) }) dirty << "backoff"
+    }
+    if (c?.remove("clearAliases") != null) control("clearAliases") {
+        (rt.aliases as Map).clear()
+        (rt.seen as Map).clear()
+        NAME_ORDER.keySet().removeIf { it.startsWith("${app.id}:") }
+        dirty << "aliases"
+    }
+    ConcurrentLinkedQueue<Map> nq = NAMES_WORK.get(k)
+    Map item
+    while (nq != null && (item = nq.poll()) != null) {
+        Map part = item
+        control("names") {
+            if (registerNames(rt, part.names as List, (part.skip ?: []) as List)) dirty << "aliases"
+            if (part.seed != null && seedPart(rt.seed as Map, part.seed.toString(), part.part as String, part.names as List)) {
+                int dropped = pruneNames(rt.aliases as Map, rt.seen as Map, (rt.seed as Map).names as Set, epochDay(now()))
+                (rt.seed as Map).clear()
+                if (dropped) {
+                    NAME_ORDER.keySet().removeIf { it.startsWith("${app.id}:") }
+                    dirty << "aliases"
+                    logDebug "Name aliases: ${dropped} names no longer on the hub or in the logs dropped"
+                }
+            }
+        }
+    }
+    if (c?.remove("tick") != null) control("tick") {
+        dirty << "tick"
+        incidentTick(rt, filters)
+        if (rt.incTouched) dirty << "incidents"
+        if (rt.notifyChanged) dirty << "notify"
+    }
+}
+
+private void control(String kind, Closure work) {
+    try {
+        work()
+    } catch (Exception e) {
+        logWarn "Queued ${kind} failed: ${maskSecrets(e.message)}"
+    }
+}
+
+// What the drain saves: copies, so a later change in memory can't reach the saved value.
+static Map drainStateSnapshot(Map rt) {
+    Map held = [:]
+    (rt.held as Map).each { id, Map h -> held[id] = [counts: new LinkedHashMap(h.counts as Map), dropped: h.dropped] }
+    return [notifyHold: [sent: new ArrayList(rt.sent as List), held: held, digestAt: rt.digestAt],
+            incidents: new LinkedHashMap(rt.incidents as Map), httpBackoff: new HashMap(rt.backoff as Map)]
+}
+
+// The saved drain state, or what earlier versions saved under three keys; legacy says to remove those.
+static Map drainStateLoad(Map saved, Map old) {
+    if (saved != null) return saved + [legacy: false]
+    boolean any = old.values().any { it != null }
+    return [notifyHold: old.notifyHold, incidents: old.incidents, httpBackoff: old.httpBackoff, legacy: any]
+}
+
+// The peer map with one bridge's entry set (peers) or removed (null); null when nothing changes.
+static Map applyPeers(Map all, String dni, Map peers) {
+    if (peers == null ? !all.containsKey(dni) : all[dni] == peers) return null
+    Map out = new LinkedHashMap(all)
+    if (peers == null) out.remove(dni) else out[dni] = peers
+    return out
 }
 
 // ============================================================================
@@ -1172,6 +1548,16 @@ static boolean isOwnHubAddress(String address, String hubIp) {
 static boolean isLocalBridge(List<Map> bridges, String dni, String hubIp) {
     Map br = bridges?.find { Map b -> b.dni == dni }
     return br != null && isOwnHubAddress(br.hubAddress as String, hubIp)
+}
+
+// True when a line goes to no output: this app's own line on the local hub, or a line from a Log Monitor
+// on a remote hub. Each line a filter takes is logged by the app, so two hubs whose filters watch app
+// lines would pass the same line back and forth through their logs, whatever the outputs.
+static boolean ownAppLine(Map entry, boolean local, String appId, Map peer) {
+    if (entry.type != "app") return false
+    String id = entry.id?.toString()
+    if (local) return id == appId
+    return peer != null && (peer.apps as Collection)?.contains(id)
 }
 
 // True when a line must not notify: it comes from one of this app's notification devices on the local
@@ -1361,6 +1747,11 @@ static String fingerprint(String bridgeDni, Map e) {
     return "${bridgeDni}|${e.type}|${e.id != null ? e.id : e.name}|${e.level}|${hash}".toString()
 }
 
+// The first notice of a line, cut as the reminders and summaries are, to fit Pushover.
+static String noticeText(String label, String formatted) {
+    return clip("${label}: ${formatted}".toString(), SUMMARY_MAX)
+}
+
 static String clip(String s, int max) {
     if (s == null || s.length() <= max) return s
     return s.substring(0, max - 1) + "…"
@@ -1500,6 +1891,17 @@ static String csvField(String s) {
 }
 
 // The file after the rows are added, cut to its newest maxChars at a line start.
+// Drops the oldest rows of sb until it fits in maxChars, cut at a line start as keepTail cuts; returns
+// how many rows went.
+static long trimRows(StringBuilder sb, int maxChars) {
+    if (sb.length() <= maxChars) return 0L
+    int nl = sb.indexOf("\n", sb.length() - maxChars - 1)
+    int end = nl < 0 ? sb.length() : nl + 1
+    long rows = rowCount(sb.substring(0, end))
+    sb.delete(0, end)
+    return rows
+}
+
 static String keepTail(String existing, String add, int maxChars) {
     String s = existing + add
     if (s.length() <= maxChars) return s
@@ -1604,15 +2006,15 @@ private Map entryView(Map logEntry, String bridgeDni, boolean hidePrivate, Map v
 private void executeOutputs(Map item, Map filter, Map views, Map rt, Map<String, StringBuilder> rows, boolean limited = false) {
     Map logEntry = item.entry as Map
     String bridgeDni = item.bridgeDni as String
-    (rt.counts as Map).merge(filter.id.toString(), 1L, { Long a, Long b -> a + b } as java.util.function.BiFunction)
+    String f = "f:${filter.id}:".toString()
 
     Map once = [:]
     Closure<String> format = {
         if (once.text == null) {
-            Map own = entryView(logEntry, bridgeDni, false, views, rt)
-            logInfo "${filter.label}: [${own.bridge}/${logEntry.type}/${logEntry.level}] ${own.name}: ${own.msg}"
-            Map w = filter.hidePrivate ? entryView(logEntry, bridgeDni, true, views, rt) : own
+            // The app's own log line is the sent text: another hub's Log Monitor can read this log.
+            Map w = entryView(logEntry, bridgeDni, filter.hidePrivate as boolean, views, rt)
             once.text = "[${w.bridge}/${logEntry.type}/${logEntry.level}] ${w.name}: ${w.msg}".toString()
+            logInfo "${filter.label}: ${once.text}"
         }
         return once.text as String
     }
@@ -1626,12 +2028,22 @@ private void executeOutputs(Map item, Map filter, Map views, Map rt, Map<String,
     if (filter.outputLog && filter.logFile) {
         String timestamp = new Date(item.at as long).format("yyyy-MM-dd HH:mm:ss")
         String line = "${timestamp},${bridgeLabel},${logEntry.type},${logEntry.level},${csvField(v.name as String)},${csvField(v.msg as String)}\n"
-        rows.computeIfAbsent(filter.logFile as String, { String f -> new StringBuilder() } as java.util.function.Function).append(line)
+        StringBuilder sb = rows.computeIfAbsent(filter.logFile as String, { String x -> new StringBuilder() } as java.util.function.Function)
+        sb.append(line)
+        count(f + "fileRows")
+        // One pass holds at most the file's size: rows past it would be cut by the write anyway.
+        int maxKb = settings.logFileMaxKb != null ? settings.logFileMaxKb as int : DEFAULT_LOG_FILE_KB
+        long cut = trimRows(sb, maxKb * 1024)
+        if (cut) {
+            count("file:${filter.logFile}:rows".toString(), cut)
+            count("file:${filter.logFile}:cutBySize".toString(), cut)
+        }
     }
 
     // HTTP POST
     String httpUrl = filter.outputHttp ? filterHttpUrl(filter) : null
     if (httpUrl && httpPaused(rt, filter.httpUrlEnc as String)) {
+        count(f + "postPaused")
         logNet "HTTP POST for ${filter.label} skipped: URL paused after failures"
     } else if (httpUrl) {
         try {
@@ -1650,8 +2062,10 @@ private void executeOutputs(Map item, Map filter, Map views, Map rt, Map<String,
                 ],
                 timeout: 5
             ]
-            asynchttpPost("httpPostCallback", postParams, [url: filter.httpUrlEnc, shown: filter.httpUrlShown ?: maskUrl(httpUrl)])
+            asynchttpPost("httpPostCallback", postParams, [url: filter.httpUrlEnc, shown: filter.httpUrlShown ?: maskUrl(httpUrl), filterId: filter.id?.toString()])
+            count(f + "postIssued")
         } catch (Exception e) {
+            count(f + "postThrew")
             // A URISyntaxException quotes the whole URL.
             logNet "HTTP POST error for ${filter.label}: ${maskSecrets(e.message)}"
         }
@@ -1662,22 +2076,30 @@ private void executeOutputs(Map item, Map filter, Map views, Map rt, Map<String,
 // send (e.g. the notifier is offline) logs an error, which would match and re-notify, feeding
 // itself into a storm. The log/HTTP outputs don't loop, so they still run for such entries.
 private void notifyLine(Map item, Map filter, Map logEntry, String bridgeDni, Closure<String> format, Map rt) {
-    if (!filter.outputNotify || !filter.notifySettingsKey) return
+    String f = "f:${filter.id}:".toString()
+    if (!filter.outputNotify || !filter.notifySettingsKey) {
+        count(f + "notifyOff")
+        return
+    }
     boolean local = isLocalBridge((state.bridges ?: []) as List<Map>, bridgeDni, location.hub.localIP as String)
-    if (notifyLoopLine(logEntry, local, local ? currentNotifyDeviceIds() : null, local ? null : peersFor(bridgeDni))) return
+    if (notifyLoopLine(logEntry, local, local ? currentNotifyDeviceIds() : null, local ? null : peersFor(bridgeDni))) {
+        count(f + "loopGuarded")
+        return
+    }
     long at = item.at as long
     String key = "${filter.id}|${fingerprint(bridgeDni, logEntry)}".toString()
     Map step = incidentStep(rt.incidents as Map, key, filter.id, at, remindMinutes(filter) * 60000L, format)
     switch (step.action) {
         case "notify":
             if (remindMinutes(filter) > 0) rt.incChanged = true
-            sendNotice(rt, filter, "${filter.label}: ${format()}".toString())
+            count(f + (sendNotice(rt, filter, noticeText(filter.label as String, format())) ? "sent" : "held"))
             break
         case "remind":
             rt.incChanged = true
-            sendNotice(rt, filter, reminderText(filter.label as String, step, format(), at, location.timeZone))
+            count(f + (sendNotice(rt, filter, reminderText(filter.label as String, step, format(), at, location.timeZone)) ? "sent" : "held"))
             break
         default:
+            count(f + "merged")
             rt.incTouched = true
             logDebug "${filter.label}: repeat ${step.count} of an open incident, not notified"
     }
@@ -1685,7 +2107,8 @@ private void notifyLine(Map item, Map filter, Map logEntry, String bridgeDni, Cl
 
 // Sends one notification to the filter's devices, or holds it for the next summary when the
 // hour's budget is used up. Summaries themselves are never held. Drain thread only.
-private void sendNotice(Map rt, Map filter, String text, boolean summary = false) {
+// True when sent, false when held. Each device's result is counted: delivered or threw.
+private boolean sendNotice(Map rt, Map filter, String text, boolean summary = false) {
     long t = now()
     int budget = settings.notifyBudget != null ? settings.notifyBudget as int : DEFAULT_NOTIFY_BUDGET
     List<Long> sent = rt.sent as List<Long>
@@ -1697,20 +2120,23 @@ private void sendNotice(Map rt, Map filter, String text, boolean summary = false
         holdText(h, filter.label as String, text)
         held[filter.id.toString()] = h
         logDebug "${filter.label}: notification held, ${budget} already sent this hour"
-        return
+        return false
     }
     sent << t
     List devices = settings[filter.notifySettingsKey] ?: []
     devices.each { dev ->
         try {
             dev.deviceNotification(text)
+            count("f:${filter.id}:delivered".toString())
         } catch (Exception e) {
-            (rt.notifyErrors as Map).merge(filter.id.toString(), 1L, { Long a, Long b -> a + b } as java.util.function.BiFunction)
+            count("f:${filter.id}:threw".toString())
             if (warnDue(LOSS_WARNED, "${app.id}:notify:${filter.id}".toString(), t, PATTERN_WARN_INTERVAL_MS)) {
                 logWarn "${filter.label}: a notification to ${dev} failed: ${maskSecrets(e.message)}"
             }
         }
     }
+    if (summary) count("f:${filter.id}:summaries".toString())
+    return true
 }
 
 // Once a minute on the drain thread: ends idle incidents with a last notice, and sends the
@@ -1726,7 +2152,7 @@ private void incidentTick(Map rt, List<Map> filters) {
     if (r.changed) rt.incChanged = true
     (r.ended as List<Map>).each { Map inc ->
         Map f = byId[inc.filterId as String]
-        if (f) sendNotice(rt, f, endedText(f.label as String, inc, t, tz))
+        if (f && sendNotice(rt, f, endedText(f.label as String, inc, t, tz))) count("f:${f.id}:lastNotices".toString())
     }
     Map held = rt.held as Map
     if (held && t >= (rt.digestAt as long)) {
@@ -1751,26 +2177,29 @@ private void incidentTick(Map rt, List<Map> filters) {
 void httpPostCallback(resp, data) {
     int status = resp.getStatus()
     boolean ok = !resp.hasError() && status >= 200 && status < 300
+    if (data?.filterId != null) count("f:${data.filterId}:${ok ? 'postOk' : 'postFailed'}".toString())
     String reason = ok ? null : (resp.hasError() ? "HTTP ${status}: ${maskSecrets(resp.getErrorMessage())}" : "HTTP ${status}")
     queueWork([kind: "post", url: data?.url as String, shown: data?.shown as String, status: status, ok: ok, reason: reason,
                retryAfter: ok ? null : retryAfterSeconds(resp)])
     drain()
 }
 
+// r: the results for one URL merged by mergePostResult. The last one decides: a success clears the
+// backoff, a failure adds every failure since the drain last looked.
 private void recordPostResult(Map rt, Map r) {
     String url = r.url as String    // the ciphertext, which keys the backoff
     Map all = rt.backoff as Map
-    if (r.ok) {
+    if (r.lastOk) {
         if (url) all.remove(url)
         return
     }
     if (!url) {
-        logWarn "HTTP POST failed: ${r.reason}"
+        logWarn "HTTP POST failed: ${r.reason}${(r.failed as int) > 1 ? " (${r.failed} failures)" : ""}"
         return
     }
     Map b = (all[url] ?: [failures: 0]) as Map
-    b.failures = (b.failures as int) + 1
-    if ((r.status as int) in HTTP_STOP_STATUSES) {
+    b.failures = (b.failures as int) + (r.failed as int)
+    if (r.stop) {
         b.stopped = true
         logWarn "HTTP POST to ${r.shown} failed (${r.reason}); POSTs to this URL stopped until a filter using it is saved again"
     } else {
@@ -1830,7 +2259,10 @@ private Long retryAfterSeconds(resp) {
 @Field static final List<List> KEY_VALUE = [
     [~/(["'])([A-Za-z_][A-Za-z0-9_.-]*)\1\s*:\s*(["'])((?:\\.|(?!\3)[^\\])*+)\3/, 2, 4, true],
     [~/(?<![A-Za-z0-9_"'])([A-Za-z_][A-Za-z0-9_.-]*)\s*[:=]\s*(["'])((?:\\.|(?!\2)[^\\])*+)\2/, 1, 3, true],
-    [~/(?<![A-Za-z0-9_"'])([A-Za-z_][A-Za-z0-9_.-]*)(?:=|:[ \t]*)([^\s"',;&\]\)}<>]+)/, 1, 2, false]
+    [~/(?<![A-Za-z0-9_"'])([A-Za-z_][A-Za-z0-9_.-]*)(?:=|:[ \t]*)([^\s"',;&\]\)}<>]+)/, 1, 2, false],
+    // Prose, no separator: API key 'value', password "value" (Pushover Notifications logs its keys so).
+    // The key's words are joined with "_" before the secret-name test.
+    [~/(?i)(?<![A-Za-z0-9_"'])((?:[A-Za-z]+[ \t]+)?(?:key|token|password|passphrase|secret))[ \t]+(["'])((?:\\.|(?!\2)[^\\])*+)\2/, 1, 3, true]
 ]
 
 // Identifiers, masked only for a filter that hides private details.
@@ -1924,7 +2356,7 @@ static String maskSecrets(String s) {
         // A match that isn't a secret is searched again from inside its value: a URL first
         // matches as key "https" and would step over its ?access_token=.
         while (pos < s.length() && mm.find(pos)) {
-            String key = mm.group(kg), val = mm.group(vg)
+            String key = mm.group(kg).replaceAll(/[ \t]+/, "_"), val = mm.group(vg)
             if (secretValue(key, val, kv[3] as boolean) &&
                     addSpan(spans, mm.start(vg), mm.end(vg), PASSWORD_KEY.matcher(key).find() ? BULLETS : tokenMask(val))) {
                 pos = mm.end()
@@ -2269,6 +2701,9 @@ private String filterHttpUrl(Map filter) {
 // File Manager has no append: the file is read, the rows added, the oldest rows cut past the size
 // limit, and the whole file written again. A file that could not be read is never written over.
 private void appendToFile(Map rt, String fileName, String data) {
+    String c = "file:${fileName}:".toString()
+    long rows = rowCount(data)
+    count(c + "rows", rows)
     byte[] bytes = null
     String err = null
     try {
@@ -2279,6 +2714,7 @@ private void appendToFile(Map rt, String fileName, String data) {
     String read = classifyFileRead(err, bytes)
     if (read == "failed") {
         fileLoss(rt, fileName, "the file could not be read, so it was left as it was (${maskSecrets(err)})")
+        count(c + "lostReadFailed", rows)
         return
     }
     int maxKb = settings.logFileMaxKb != null ? settings.logFileMaxKb as int : DEFAULT_LOG_FILE_KB
@@ -2292,10 +2728,20 @@ private void appendToFile(Map rt, String fileName, String data) {
     try {
         uploadHubFile(fileName, out.getBytes("UTF-8"))
         tails[fileName] = out.length() > FILE_TAIL_CHARS ? out.substring(out.length() - FILE_TAIL_CHARS) : out
+        long kept = out.length() >= data.length() ? rows : rowCount(out)
+        count(c + "written", kept)
+        if (kept < rows) count(c + "cutBySize", rows - kept)
     } catch (Exception e) {
         tails.remove(fileName)
         fileLoss(rt, fileName, "the write failed (${maskSecrets(e.message)})")
+        count(c + "lostWriteFailed", rows)
     }
+}
+
+static long rowCount(String s) {
+    long n = 0L
+    for (int i = s.indexOf('\n'); i >= 0; i = s.indexOf('\n', i + 1)) n++
+    return n
 }
 
 private void fileShared(Map rt, String fileName, String kind) {
