@@ -17,5 +17,5 @@
             "primary": true
         }
     ],
-    "releaseNotes": "6.4.4 (beta): Troubleshooting Center card: apps that still hold a deleted device are listed with each input and device (aliased when names are obfuscated); Zigbee traffic and nearby Zigbee network findings are labelled and linked. Network tab: Linked Hubs shows each peer's model, firmware (marked when it differs from this hub's) and whether Hub Mesh is on there; the mDNS table shows a hub's firmware; Copy for Forum includes the peer columns."
+    "releaseNotes": "6.4.5 (beta): Zigbee: the hub's own entry (\"This hub\", firmware 2.5.3.148 and later) is no longer counted as a device in the Zigbee device count, the radio messages bar, the message counts or the message-rate alerts. Its count shows as Sent by Hub, the Zigbee messages the hub has sent with a rate per minute, on the Network tab's Zigbee card and in the Performance tab's Radio Message Counts (over the interval in a comparison)."
 }
