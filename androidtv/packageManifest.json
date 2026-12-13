@@ -6,7 +6,7 @@
     "dateReleased": "2026-12-13",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/androidtv",
     "communityLink": "https://community.hubitat.com/t/release-android-tv-remote-google-tv-and-android-tv-local-control/166822",
-    "releaseNotes": "0.1.20: driver 0.6.1: keeps reconnecting after a hub restart or while the hub is busy.",
+    "releaseNotes": "0.1.21: driver 0.7.0: new preference Store the pairing key encrypted, on by default; turn it off before a backup to move the device to another hub without pairing again.",
     "drivers": [
         {
             "id": "a08d528a-c929-4ad8-8829-eddd1aecd124",
