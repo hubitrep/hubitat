@@ -1,9 +1,9 @@
 {
     "packageName": "Android TV Remote",
     "author": "hubitrep",
-    "version": "0.1.20",
+    "version": "0.1.21",
     "minimumHEVersion": "2.5.2",
-    "dateReleased": "2026-12-05",
+    "dateReleased": "2026-12-13",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/androidtv",
     "communityLink": "https://community.hubitat.com/t/release-android-tv-remote-google-tv-and-android-tv-local-control/166822",
     "releaseNotes": "0.1.20: driver 0.6.1: keeps reconnecting after a hub restart or while the hub is busy.",
@@ -14,7 +14,7 @@
             "namespace": "hubitrep",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/androidtv/AndroidTVRemote.groovy",
             "required": true,
-            "version": "0.6.1"
+            "version": "0.7.0"
         }
     ],
     "apps": [
