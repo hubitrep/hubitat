@@ -17,5 +17,5 @@
             "primary": true
         }
     ],
-    "releaseNotes": "6.4.5 (beta): Zigbee: the hub's own entry (\"This hub\", firmware 2.5.3.148 and later) is no longer counted as a device in the Zigbee device count, the radio messages bar, the message counts or the message-rate alerts. Its count shows as Sent by Hub, the Zigbee messages the hub has sent with a rate per minute, on the Network tab's Zigbee card and in the Performance tab's Radio Message Counts (over the interval in a comparison)."
+    "releaseNotes": "6.4.6 (beta): Added: Reset access token, under Open Dashboard on the app's page. It asks for a confirmation, then gives the dashboard a new token; the old dashboard link, bookmarks of it and open tabs stop working, and so does a Multi-Hub Inventory peer that uses it."
 }
