@@ -17,5 +17,5 @@
             "primary": true
         }
     ],
-    "releaseNotes": "6.4.6 (beta): Added: Reset access token, under Open Dashboard on the app's page. It asks for a confirmation, then gives the dashboard a new token; the old dashboard link, bookmarks of it and open tabs stop working, and so does a Multi-Hub Inventory peer that uses it."
+    "releaseNotes": "6.4.6 (beta): Added: Reset access token, under Open Dashboard on the app's page. It asks for a confirmation, then gives the dashboard a new token; the old dashboard link, bookmarks of it and open tabs stop working, and so does a Multi-Hub Inventory peer that uses it. Added: URL for Multi-Hub Inventory, folded under Open Dashboard, the address to paste into a Multi-Hub Inventory peer."
 }
