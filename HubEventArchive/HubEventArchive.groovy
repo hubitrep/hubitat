@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 
-@Field static final String CODE_VERSION = "0.1.3"
+@Field static final String CODE_VERSION = "0.1.4"
 @Field static final String BASE_URL = "http://127.0.0.1:8080"
 @Field static final String UI_FILE = "hubeventarchive-ui.html"
 @Field static final String UI_URL = "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/HubEventArchive/hubeventarchive-ui.html"
@@ -94,6 +94,7 @@ Map mainPage() {
                     paragraph rawHtml: true, "<a target='_blank' href='${getFullApiServerUrl()}/ui?access_token=${state.accessToken}'>" +
                         "Open it through the Hubitat cloud</a> <small>(works away from home; keep this link private)</small>"
                 }
+                tokenResetInputs()
             } else {
                 paragraph rawHtml: true, "<div class='p-message p-message-warn p-2'>The archive page needs OAuth, and it could not be turned on. " +
                     "In Apps Code, open Hub & Location Event Archive, click OAuth, then Enable OAuth in App, then Update. Events are still being kept.</div>"
@@ -406,6 +407,7 @@ void checkVersion(boolean reinit = true) {
 }
 
 void appButtonHandler(String btn) {
+    if (tokenResetButton(btn)) return
     if (btn == "btnPoll") poll()
     if (btn == "btnFlush") flush()
     if (btn == "btnForget") forgetMissing()
@@ -846,6 +848,53 @@ private boolean checkOAuth() {
     }
 }
 
+// Replaces the access token, so a leaked one stops working. Every URL that carries the old token
+// fails from now on, or within a minute for a token in use (the endpoint filter caches an accepted
+// token for 60 s). The log shows the last 4 characters of the new token only.
+private boolean resetAccessToken() {
+    try {
+        revokeAccessToken()
+    } catch (Exception e) {
+        logDebug "No token to revoke: ${e.message}"
+    }
+    state.remove("accessToken")
+    if (!checkOAuth()) {
+        logError "Access token reset: no new token was created"
+        return false
+    }
+    String t = state.accessToken as String
+    logCfg "Access token reset, the new one ends …${t.substring(Math.max(0, t.length() - 4))}"
+    return true
+}
+
+// The reset button for a page section that shows the app's URLs. A page can't show a dialog, so
+// the first press shows a warning with the confirm and cancel buttons in its place.
+private void tokenResetInputs() {
+    if (state.tokenResetAsked) {
+        paragraph "<b>Reset the access token?</b> The local and cloud URLs of this app change. " +
+            "Every open page, bookmark and client that uses them stops working until it is given a new URL from this page."
+        input "btnTokenResetYes", "button", title: "Yes, reset", width: 3
+        input "btnTokenResetNo", "button", title: "Cancel", width: 3
+    } else {
+        input "btnTokenReset", "button", title: "Reset access token"
+    }
+}
+
+// Handles the buttons of tokenResetInputs(); returns true when the button was one of them.
+private boolean tokenResetButton(String btn) {
+    if (btn == "btnTokenReset") {
+        state.tokenResetAsked = true
+    } else if (btn == "btnTokenResetNo") {
+        state.remove("tokenResetAsked")
+    } else if (btn == "btnTokenResetYes") {
+        state.remove("tokenResetAsked")
+        resetAccessToken()
+    } else {
+        return false
+    }
+    return true
+}
+
 // ── Name aliases ──────────────────────────────────────────────────────
 
 // Names for "Hide private details", from the hub's device and app lists.
@@ -961,7 +1010,10 @@ private List<String> nameOrder(Map<String, String> aliases) {
 @Field static final List<List> KEY_VALUE = [
     [~/(["'])([A-Za-z_][A-Za-z0-9_.-]*)\1\s*:\s*(["'])((?:\\.|(?!\3)[^\\])*+)\3/, 2, 4, true],
     [~/(?<![A-Za-z0-9_"'])([A-Za-z_][A-Za-z0-9_.-]*)\s*[:=]\s*(["'])((?:\\.|(?!\2)[^\\])*+)\2/, 1, 3, true],
-    [~/(?<![A-Za-z0-9_"'])([A-Za-z_][A-Za-z0-9_.-]*)(?:=|:[ \t]*)([^\s"',;&\]\)}<>]+)/, 1, 2, false]
+    [~/(?<![A-Za-z0-9_"'])([A-Za-z_][A-Za-z0-9_.-]*)(?:=|:[ \t]*)([^\s"',;&\]\)}<>]+)/, 1, 2, false],
+    // Prose, no separator: API key 'value', password "value" (Pushover Notifications logs its keys so).
+    // The key's words are joined with "_" before the secret-name test.
+    [~/(?i)(?<![A-Za-z0-9_"'])((?:[A-Za-z]+[ \t]+)?(?:key|token|password|passphrase|secret))[ \t]+(["'])((?:\\.|(?!\2)[^\\])*+)\2/, 1, 3, true]
 ]
 
 // Identifiers, masked only for a filter that hides private details.
@@ -1055,7 +1107,7 @@ static String maskSecrets(String s) {
         // A match that isn't a secret is searched again from inside its value: a URL first
         // matches as key "https" and would step over its ?access_token=.
         while (pos < s.length() && mm.find(pos)) {
-            String key = mm.group(kg), val = mm.group(vg)
+            String key = mm.group(kg).replaceAll(/[ \t]+/, "_"), val = mm.group(vg)
             if (secretValue(key, val, kv[3] as boolean) &&
                     addSpan(spans, mm.start(vg), mm.end(vg), PASSWORD_KEY.matcher(key).find() ? BULLETS : tokenMask(val))) {
                 pos = mm.end()
