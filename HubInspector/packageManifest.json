@@ -1,8 +1,8 @@
 {
     "packageName": "Hub Inspector",
     "author": "hubitrep",
-    "version": "6.4.7",
-    "dateReleased": "2026-12-16",
+    "version": "6.4.6",
+    "dateReleased": "2026-12-14",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/HubInspector",
     "communityLink": "https://community.hubitat.com/t/beta-hub-inspector-a-diagnostics-dashboard-that-runs-on-your-hub/166689",
     "minimumHEVersion": "2.5.0",
@@ -17,5 +17,5 @@
             "primary": true
         }
     ],
-    "releaseNotes": "6.4.7 (beta): Changed: Cloud shown only for Hubitat's cloud drivers, the Ecobee integration, override file entries and drivers that set hubdiag:conn; other app devices with no LAN flag show as Other. Fixed: Device Usage Audit dashboards list only their devices, Easy Dashboards included; group, Motion Zone and Hub Variables devices show as Virtual; LAN integration devices such as Kasa show as LAN."
+    "releaseNotes": "6.4.6 (beta): Added: Reset access token, under Open Dashboard on the app's page. It asks for a confirmation, then gives the dashboard a new token; the old dashboard link, bookmarks of it and open tabs stop working, and so does a Multi-Hub Inventory peer that uses it. Added: URL for Multi-Hub Inventory, folded under Open Dashboard, the address to paste into a Multi-Hub Inventory peer."
 }
