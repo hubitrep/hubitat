@@ -17,5 +17,5 @@
             "primary": true
         }
     ],
-    "releaseNotes": "6.5.0 (beta): Added: Network > Matter: Scan Matter fabrics lists each Matter device's fabrics, pairing window and status, and every fabric seen on the network with the hosts that have a record on it; fabrics can be named. The scan also warns of nodes still on this hub's fabric that have no hub device. Radio Capture > Matter: problems are explained above the log, repeats counted: pairing failures (wrong setup code, device controller list full, fabric already on the device) and, per node, a device that stopped reporting, cannot be found, or whose reconnect the hub has put off. Fixed: on a busy hub, a page load no longer waits out the same timeout several times."
+    "releaseNotes": "6.5.1 (beta): Added: Network > Matter > Scan Matter fabrics lists the Thread border routers on the network with their Thread network, warns when there is none, and notes when they announce more than one Thread network. Radio Capture > Matter: Matter Device Health rates each Matter device OK, Warning or Broken from the captured log, with the reason; when three or more devices go quiet together it points at the network or a border router. Changed: problems explained above the Matter log name the device, with a link to it. Includes the two Matter additions made to 6.5.0 after its release (post #84)."
 }
