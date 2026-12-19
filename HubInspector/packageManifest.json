@@ -17,5 +17,5 @@
             "primary": true
         }
     ],
-    "releaseNotes": "6.4.7 (beta): Changed: Cloud shown only for Hubitat's cloud drivers, the Ecobee integration, override file entries and drivers that set hubdiag:conn; other app devices with no LAN flag show as Other. Fixed: Device Usage Audit dashboards list only their devices, Easy Dashboards included; group, Motion Zone and Hub Variables devices show as Virtual; LAN integration devices such as Kasa show as LAN."
+    "releaseNotes": "6.5.0 (beta): Added: Network > Matter: Scan Matter fabrics lists each Matter device's fabrics, pairing window and status, and every fabric seen on the network with the hosts that have a record on it; fabrics can be named. Radio Capture > Matter: pairing failures (device controller list full, fabric already on the device) are explained above the log. Fixed: on a busy hub, a page load no longer waits out the same timeout several times."
 }
