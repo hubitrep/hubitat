@@ -17,5 +17,5 @@
             "primary": true
         }
     ],
-    "releaseNotes": "6.5.1 (beta): Added: Network > Matter > Scan Matter fabrics lists the Thread border routers on the network with their Thread network, warns when there is none, and notes when they announce more than one Thread network. Radio Capture > Matter: Matter Device Health rates each Matter device OK, Warning or Broken from the captured log, with the reason; when three or more devices go quiet together it points at the network or a border router. Changed: problems explained above the Matter log name the device, with a link to it. Fixed: with obfuscation on, Matter fabric names, host names and border router names show as aliases. Includes the two Matter additions made to 6.5.0 after its release (post #84)."
+    "releaseNotes": "6.5.2 (beta): Fixed: Network > Matter > Scan Matter fabrics no longer labels Wi-Fi devices that announce no IPv4 address as Thread. Changed: hovering a device's Radio shows what the label was inferred from."
 }
