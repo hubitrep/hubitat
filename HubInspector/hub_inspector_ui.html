@@ -221,7 +221,7 @@ table[data-sortable] th[data-dir] .arr{opacity:1}
 </div>
 <script>
 // ===== VERSION =====
-const CODE_VERSION = "6.5.2";
+const CODE_VERSION = "6.6.0";
 
 // ===== CONFIG & MOCKS =====
 const WORKBENCH = false; // Set to true for local development without a hub
@@ -1496,6 +1496,41 @@ const HELP={
   'al.deletedApp':{t:'Cloud calls to a deleted app',d:'Something still calls the cloud URL of an app that no longer exists on the hub (calls this hour or last). Find what uses that URL and update or remove it.',doc:'network-alerts-hardcoded'},
   'al.zwRadio':{t:'Z-Wave radio firmware update',d:'The hub reports a firmware update for its Z-Wave radio chip.',doc:'network-alerts-hardcoded'},
   'al.appUpdate':{t:'App update required',d:'The dashboard is newer than the Hub Inspector app code on the hub. Re-import the app code (or update through HPM) so both are the same version.',doc:'alerts--warnings-reference'},
+  // Apps tab
+  'ap.source':{t:'Source',d:'Where the app comes from. Built-in: an app Hubitat ships. Platform: an app the hub runs for itself. Community: code someone wrote, installed through Hubitat Package Manager or pasted into Apps Code.',doc:'apps-tab'},
+  'ap.menu':{t:'Menu',d:'The section of the hub\'s Apps menu the app is listed under: Automations, Integrations or Apps (firmware 2.5.0 and later).',doc:'apps-tab'},
+  'ap.role':{t:'Parent and child apps',d:'A parent app creates and manages child apps; Parent (N) shows how many it has. A child app belongs to the parent named in its row.',doc:'apps-tab'},
+  // Radio Capture tail columns
+  'rc.zbDni':{t:'DNI (Zigbee)',d:'The device\'s 16-bit Zigbee network address, shown as 0xHHHH: the address the hub sends to and receives from.',doc:'radio-capture-tab'},
+  'rc.zbEp':{t:'EP (endpoint)',d:'The endpoint on the device that sent the message. A device with several functions gives each its own endpoint.',doc:'radio-capture-tab'},
+  'rc.zbLqi':{t:'LQI (this message)',d:'The link quality of the message\'s last hop, from 0 to 255, as the hub\'s radio measured it. Higher is better.',doc:'radio-capture-tab'},
+  'rc.zbRssi':{t:'RSSI (this message)',d:'The signal strength of the message\'s last hop, in dBm. Closer to 0 is stronger.',doc:'radio-capture-tab'},
+  'rc.zbCluster':{t:'Cluster',d:'The Zigbee cluster the message belongs to: a group of related attributes and commands, such as On/Off (0x0006) or Temperature Measurement (0x0402).',doc:'radio-capture-tab'},
+  'rc.zbCmd':{t:'Command',d:'The Zigbee command, by name (Report Attributes, On). ←hub marks a message from the device to the hub, →dev one from the hub to the device; (mfr) marks a manufacturer-specific command.',doc:'radio-capture-tab'},
+  'rc.zbDecoded':{t:'Decoded',d:'The message\'s content in readable form: reported or read attributes as Name=value, a Default Response as Command→STATUS. Values are as sent, without unit scaling. Hover for attribute ids and data types.',doc:'radio-capture-tab'},
+  'rc.zwDir':{t:'Dir',d:'RX: a message the hub received from the node. TX: a message the hub sent to it.',doc:'radio-capture-tab'},
+  'rc.zwSpeed':{t:'Speed',d:'The data rate of this message: 100k, 40k or 9.6k kbps. 9.6k is the slowest, used as a fallback.',doc:'radio-capture-tab'},
+  'rc.zwRssi':{t:'RSSI (this message)',d:'The signal strength in dBm of each hop of this message, separated by / when it went through repeaters. Closer to 0 is stronger.',th:'Red below −80 dBm, orange below −60 dBm.',doc:'radio-capture-tab'},
+  'rc.zwTx':{t:'Tx',d:'How long the hub took to transmit this message, in milliseconds.',doc:'radio-capture-tab'},
+  'rc.zwRoute':{t:'Route',d:'The repeater nodes the message went through, by hex node id; — for a direct message. ⟳ marks a message whose route changed.',doc:'radio-capture-tab'},
+  'rc.zwSeq':{t:'Seq',d:'The hub\'s sequence number for this message.',doc:'radio-capture-tab'},
+  'rc.zjSrc':{t:'Src',d:'The source label Z-Wave JS gave the log line: the part of Z-Wave JS that wrote it.',doc:'radio-capture-tab'},
+  'rc.zjDir':{t:'Dir',d:'TX (») for a message from the hub to its Z-Wave radio, RX («) for one from the radio to the hub.',doc:'radio-capture-tab'},
+  'rc.zjKind':{t:'Kind',d:'REQ, RES and ACK are the radio\'s request, response and acknowledgement frames; bytes is a raw serial frame; state is any other line, such as the send queue going idle or busy.',doc:'radio-capture-tab'},
+  'zw.fwUpdates':{t:'Device firmware updates',d:'Asks the hub\'s Z-Wave firmware updater which firmware the Z-Wave JS firmware service offers for each node. The service matches a device on its manufacturer, product and current firmware version, not its hardware version, so a version made for another hardware revision can be offered; the changelog usually says which hardware a version is for. Older versions are counted, not listed. Hub Inspector only reads the offers; updates run from the hub\'s Z-Wave Details page.',doc:'network-tab'},
+  'rc.zwTalkers':{t:'Top talkers (Z-Wave)',d:'The nodes with the most messages in the window: RX received from the node, TX sent to it. On Z-Wave JS a node counts only for messages logged with its node tag; the controller\'s own traffic is not counted.',doc:'radio-capture-tab'},
+  'rc.zwSig':{t:'Received signal',d:'The signal strength of messages received from each node, in dBm, weakest average first. Closer to 0 is stronger. On Z/IP the first hop is used; on Z-Wave JS the RSSI the controller logged for each received message.',doc:'radio-capture-tab'},
+  'rc.zwTxJs':{t:'Transmissions (Z-Wave JS)',d:'From the controller\'s transmit report for each message sent to a node: how many, how many failed, how long the transmission took, how many went at 9.6 kbit/s (the slowest rate) or through repeaters, and the extra routing attempts. A report is tied to its node through the callback id of the request; the log socket drops lines, so some reports cannot be tied to a node.',doc:'radio-capture-tab'},
+  'rc.zwTxZip':{t:'Transmissions (Z/IP)',d:'From the radio report that comes with each message: how long the transmission took, how many went at 9.6 kbit/s (the slowest rate) or through repeaters, and how many came after a route change.',doc:'radio-capture-tab'},
+  'rc.zwCc':{t:'Command classes received',d:'The command classes of the messages received from nodes, by the innermost one: a lock report inside an S2 encapsulation counts as Door Lock, not Security 2.',doc:'radio-capture-tab'},
+  'rc.zwNoise':{t:'Background noise',d:'The radio noise the Z-Wave controller measures on each channel, in dBm, read every 30 seconds by Z-Wave JS. Lower (more negative) is quieter. Noise close to the signal of a node\'s messages makes them hard to receive.',doc:'radio-capture-tab'},
+  'rc.mSev':{t:'Sev',d:'The log level of the line, from its colour in the hub\'s Matter log: E error, W warning, P progress, D detail.',doc:'radio-capture-tab'},
+  'rc.mComp':{t:'Comp',d:'The Matter SDK module that wrote the line, such as DMG (data model), EM (message exchange), SC (secure channel) or CTL (controller).',doc:'radio-capture-tab'},
+  'rc.mOp':{t:'Op',d:'The Matter interaction: Report, Read, Write, Subscribe, Invoke (a command), Status or TimedReq.',doc:'radio-capture-tab'},
+  'rc.mExch':{t:'Exchange',d:'The Matter exchange id. A request and its answers share one, so their rows group together.',doc:'radio-capture-tab'},
+  'rc.mEp':{t:'Endpoint',d:'The endpoint on the device the message is about. A device with several functions gives each its own endpoint; 0 is the device itself.',doc:'radio-capture-tab'},
+  'rc.mCluster':{t:'Cluster',d:'The Matter cluster: a group of related attributes and commands, such as On/Off or Temperature Measurement.',doc:'radio-capture-tab'},
+  'rc.mAttr':{t:'Attr/Cmd',d:'The attribute reported, read or written, or the command invoked. A report of several attributes shows one row per attribute.',doc:'radio-capture-tab'},
   'al.hubMessage':{t:'Hub message',d:'A notification from the hub itself, as shown in the hub\'s own interface. Hub Inspector relays it as is.',doc:'hub-messages'}
 };
 // The hub's own alert flags: Hub Inspector relays them; the hub decides when to raise them.
@@ -1509,12 +1544,17 @@ const HELP={
  ['localBackupFailed','The hub reports that its last local backup failed.'],['cloudBackupFailed','The hub reports that its last cloud backup failed.'],
  ['weakZigbee','The hub reports a weak Zigbee channel.'],['platformUpdateAvailable','The hub reports a platform (firmware) update.']
 ].forEach(([k,d])=>{HELP['pa.'+k]={t:'Hub alert',d:d+' This flag comes from the hub itself; Hub Inspector shows it as is and does not set its threshold.',doc:'platform-alerts-binary-flags-from-the-hub--no-configurable-threshold'}});
-function helpBtn(k){const e=k&&HELP[k];return e?'<button type="button" class="hlp" data-help="'+h(k)+'" aria-label="'+h('What is '+e.t+'?')+'">ⓘ</button>':''}
+// Entries built at render time from hub data (a Troubleshooting Center finding's own text).
+const HELP_DYN={};let helpDynN=0;
+function helpEntry(k){return k?(HELP[k]||HELP_DYN[k]||null):null}
+function helpBtn(k){const e=helpEntry(k);return e?'<button type="button" class="hlp" data-help="'+h(k)+'" aria-label="'+h('What is '+e.t+'?')+'">ⓘ</button>':''}
 function helpHtml(k){
-  const e=HELP[k];if(!e)return'';
+  const e=helpEntry(k);if(!e)return'';
   const th=typeof e.th==='function'?e.th():e.th;
   let o='<div class="hlp-t">'+h(e.t)+'</div><div>'+h(e.d)+'</div>';
   if(th)o+='<div class="hlp-th">'+h(th)+'</div>';
+  if(e.recs&&e.recs.length)o+='<div><b>What to do</b></div><ul style="margin:4px 0 8px 18px;padding:0">'+e.recs.map(r=>'<li>'+h(r)+'</li>').join('')+'</ul>';
+  if(e.src)o+='<div class="muted" style="font-size:12px">'+h(e.src)+'</div>';
   if(e.js||e.zip){
     if(HELP_ZWJS===true&&e.js)o+='<div>'+h(e.js)+'</div>';
     else if(HELP_ZWJS===false&&e.zip)o+='<div>'+h(e.zip)+'</div>';
@@ -1530,7 +1570,7 @@ const HLP={el:null,btn:null};
 function helpClose(){if(!HLP.el)return;HLP.el.remove();HLP.el=null;const b=HLP.btn;HLP.btn=null;if(b&&document.contains(b))b.focus({preventScroll:true})}
 function helpOpen(btn){
   helpClose();
-  const p=document.createElement('div');p.className='hlp-pop';p.setAttribute('role','dialog');p.setAttribute('aria-label',(HELP[btn.dataset.help]||{}).t||'Help');p.tabIndex=-1;
+  const p=document.createElement('div');p.className='hlp-pop';p.setAttribute('role','dialog');p.setAttribute('aria-label',(helpEntry(btn.dataset.help)||{}).t||'Help');p.tabIndex=-1;
   p.innerHTML='<button type="button" class="hlp-x" aria-label="Close">×</button>'+helpHtml(btn.dataset.help);
   document.body.appendChild(p);HLP.el=p;HLP.btn=btn;
   const r=btn.getBoundingClientRect(),vw=document.documentElement.clientWidth,vh=window.innerHeight,pw=p.offsetWidth,ph=p.offsetHeight;
@@ -1595,6 +1635,11 @@ function relTitle(f,rows){const nm=relName(f,rows);
   if(f.appId!=null&&f.name)return{text:Obf.nm(f.name),meta:f.type==='missingDevices'?f.metric:'',tip:Obf.enabled||f.title===f.name?'':f.title};
   if(Obf.enabled&&f.deviceId!=null&&nm&&f.title!==f.name)return{text:Obf.nm(nm),meta:f.metric,tip:''};
   return{text:Obf.nm(f.title),tip:''}}
+// The hub sends no explanation with a silent-device finding; the rest carry their own.
+const REL_EXPL={silentDevice:'The hub has heard nothing from this device for longer than the check-in threshold: 24 hours unless changed in the Troubleshooting Center\'s monitoring settings. Devices marked as reporting only when commanded are not checked.'};
+function relHelp(f){const k='rel:'+(++helpDynN);
+  HELP_DYN[k]={t:relLabel(f.type),d:Obf.scrub(f.expl||REL_EXPL[f.type]||'The hub\'s Troubleshooting Center raised this finding.'),recs:(f.recs||[]).map(r=>Obf.scrub(r)),src:'From the hub\'s Troubleshooting Center.',doc:'health-tab'};
+  return helpBtn(k)}
 function relSub(f){return f.hrs!=null?'last heard '+fago(Date.now()-f.hrs*3600000):f.sub}
 const REL_RCF={zigbee:'rc-zb-f-q',zwave:'rc-zw-f-q',matter:'rc-m-f-q'};
 let relFilled=null;   // the one filter relGo filled last: {el,v}
@@ -1623,7 +1668,7 @@ function relSummary(rel){
   const all=[...L(rel.findings),...L(rel.generalFindings),...L(rel.appFindings)].map(f=>{
     const sev=f.severity==='critical'?'critical':'warning',t=f.findingType||'other';
     if(sev==='critical')critical++;else warning++;byType[t]=(byType[t]||0)+1;
-    return{severity:sev,type:t,title:f.title||f.deviceName||f.appName||relLabel(t),sub:f.subtitle||f.protocol||'',hrs:f.hoursSilent,metric:relMetric(f),deviceId:f.deviceId,appId:f.appId,name:f.deviceName||f.appName||'',proto:f.protocol||f.subtitle||''}});
+    return{severity:sev,type:t,title:f.title||f.deviceName||f.appName||relLabel(t),sub:f.subtitle||f.protocol||'',hrs:f.hoursSilent,metric:relMetric(f),expl:f.explanation||'',recs:Array.isArray(f.recommendations)?f.recommendations.filter(x=>typeof x==='string'):[],deviceId:f.deviceId,appId:f.appId,name:f.deviceName||f.appName||'',proto:f.protocol||f.subtitle||''}});
   all.sort((a,b)=>(a.severity==='critical'?0:1)-(b.severity==='critical'?0:1));
   return{available:true,critical,warning,total:all.length,byType,top:all.slice(0,10),monitored:rel.monitoredDeviceCount,generatedAt:rel.generatedAtMs}}
 let relQ=[];   // Hub Inspector link targets of the rendered card, indexed by data-rg
@@ -1637,7 +1682,7 @@ function relCard(rs,rows){
   o+='<div class="muted" style="margin:8px 0">'+(ty.length>1||rs.total>1?h(ty.map(t=>relLabel(t)+': '+rs.byType[t]).join(' \u00b7 '))+'. ':'')+'These are the hub\u2019s own findings and are not counted in Alerts.</div>';
   o+='<div role="list" aria-label="Troubleshooting Center findings">';
   rs.top.forEach(f=>{const c=f.severity==='critical',t=relTitle(f,rows),sb=[t.meta,relSub(f)].filter(Boolean).join(' \u00b7 '),an=Obf.nm(relName(f,rows))||Obf.scrub(f.title);
-    o+='<div role="listitem" class="alert rel-row a-'+(c?'crit':'warn')+'">'+(c?'\u26D4':'\u26A0')+' <b>'+h(relLabel(f.type))+':</b> <span'+(t.tip?' title="'+h(t.tip)+'"':'')+'>'+h(t.text)+'</span>'+(sb?' <span class="muted">('+h(Obf.scrub(sb))+')</span>':'')
+    o+='<div role="listitem" class="alert rel-row a-'+(c?'crit':'warn')+'">'+(c?'\u26D4':'\u26A0')+' <b>'+h(relLabel(f.type))+relHelp(f)+':</b> <span'+(t.tip?' title="'+h(t.tip)+'"':'')+'>'+h(t.text)+'</span>'+(sb?' <span class="muted">('+h(Obf.scrub(sb))+')</span>':'')
       +' '+relLinks(f).map(x=>{const al=' aria-label="'+h(x.label+': '+an)+'"';return x.go?'<a href="#" class="live-only"'+al+' data-rg="'+(relQ.push({g:x.go,f})-1)+'">'+x.label+'</a>':'<a href="'+x.href+'" target="_blank" rel="noopener"'+al+'>'+x.label+' \u2197</a>'}).join(' \u00b7 ')+'</div>'});
   o+='</div>';if(rs.total>rs.top.length)o+='<div class="muted">and '+(rs.total-rs.top.length)+' more on the hub\u2019s page</div>';
   if(rs.generatedAt)o+='<div class="muted" style="font-size:12px;margin-top:6px">Scanned '+fdt(rs.generatedAt)+' ('+fago(rs.generatedAt)+')</div>';
@@ -3081,9 +3126,9 @@ async function rApps(){const P='p-apps';loading(P);try{
   // Counted from the table rows so every tile adds up to what the table lists.
   const vis=(d.allApps||[]).filter(a=>!a.hidden&&!a.setting);
   if(vis.length){const n=f=>vis.filter(f).length;
-    o+=mc('Apps',alistlink(vis.length));o+=mc('Built-in',n(a=>a.source==='builtin'));o+=mc('Platform',n(a=>a.source==='platform'));o+=mc('Community',n(a=>a.source==='community'));
-    o+=mc('Parent',n(a=>a.childCount>0));o+=mc('Child',n(a=>a.level>0))}
-  else{o+=mc('Apps',alistlink(s.totalApps));o+=mc('Built-in',s.builtInApps);o+=mc('Community',s.userApps);o+=mc('Parent',s.parentApps);o+=mc('Child',s.childApps)}
+    o+=mc('Apps',alistlink(vis.length));o+=mc('Built-in',n(a=>a.source==='builtin'),'','ap.source');o+=mc('Platform',n(a=>a.source==='platform'),'','ap.source');o+=mc('Community',n(a=>a.source==='community'),'','ap.source');
+    o+=mc('Parent',n(a=>a.childCount>0),'','ap.role');o+=mc('Child',n(a=>a.level>0),'','ap.role')}
+  else{o+=mc('Apps',alistlink(s.totalApps));o+=mc('Built-in',s.builtInApps,'','ap.source');o+=mc('Community',s.userApps,'','ap.source');o+=mc('Parent',s.parentApps,'','ap.role');o+=mc('Child',s.childApps,'','ap.role')}
   o+='</div></div></div>';
   // Installed Apps table
   if(vis.length){
@@ -3102,13 +3147,13 @@ async function rApps(){const P='p-apps';loading(P);try{
       return'';
     };
     const vis=d.allApps.filter(a=>!a.hidden&&!a.setting);
-    const menuCol=d.hasMenuData?[{l:'Menu',f:'menu',r:r=>menuPill(r.menu)}]:[];
+    const menuCol=d.hasMenuData?[{l:'Menu',k:'ap.menu',f:'menu',r:r=>menuPill(r.menu)}]:[];
     tbl('appsTbl',[
       {l:'App',   f:'name',  r:r=>appLink(r)},
       {l:'Type',  f:'type',  r:r=>r.typeId?'<a href="/app/editor/'+r.typeId+'" target="_blank">'+h(r.type)+'</a>':h(r.type)},
-      {l:'Source',f:'source',r:r=>srcBadge(r.source,true)},
+      {l:'Source',k:'ap.source',f:'source',r:r=>srcBadge(r.source,true)},
       ...menuCol,
-      {l:'Role',  f:'level', r:r=>roleStr(r)},
+      {l:'Role',k:'ap.role',  f:'level', r:r=>roleStr(r)},
       {l:'Status',f:'disabled',r:r=>r.disabled?'<span class="badge b-crit">Disabled</span>':''}
     ],vis,{sc:1,filter:true})}
 }catch(e){err(P,e,rApps)}}
@@ -3370,6 +3415,10 @@ async function rNetwork(){const P='p-network';loading(P);try{
       o+=ni('Route Changes',m.totalRouteChanges,null,false,'zw.routeChanges');
       if(m.avgRssi!=null)o+=ni('Avg RSSI',m.avgRssi<0?m.avgRssi+' dBm':m.avgRssi+' dB',m.avgRssi>=0?'':m.avgRssi<-80?'var(--crit)':m.avgRssi<-60?'var(--warn)':'var(--ok)',false,'zw.avgRssi');
       o+='</div><div id="zwMeshTbl" style="margin-top:8px"></div></div>'}
+    // Device firmware updates (Z-Wave JS): only on request, it asks an online service per node.
+    if(zwFwSupported(z,d.hubFirmware))
+      o+='<div style="margin-top:12px"><button type="button" class="btn btn-p btn-s" id="btnZwFw">Check for firmware updates</button>'+helpBtn('zw.fwUpdates')
+        +' <span class="muted" style="font-size:12px" id="zwFwInfo">Asks the hub, which asks the Z-Wave JS firmware service, once per node. Local network only.</span><div id="zwFw" style="margin-top:8px"></div></div>';
     // Problem nodes
     const probNodes=zwProblemNodes(z.mesh&&z.mesh.nodes);
     if(probNodes.length){
@@ -3584,6 +3633,8 @@ async function rNetwork(){const P='p-network';loading(P);try{
       finally{btn.disabled=false;btn.textContent='Run channel scan';}
     };
   }
+  const btnFw=document.getElementById('btnZwFw');
+  if(btnFw)btnFw.onclick=()=>zwFwCheck(btnFw,d);
   // Render Z-Wave mesh table
   if(d.zwave&&d.zwave.mesh&&d.zwave.mesh.nodes&&d.zwave.mesh.nodes.length)
     tbl('zwMeshTbl',[
@@ -3867,7 +3918,7 @@ async function rPerf(){if(_perfInFlight)return;_perfInFlight=true;const P='p-per
     tbl('appStatsTbl',[
       {l:'Name',  f:'name',  r:r=>r.id?appLink(r):h(Obf.nm(r.name))},
       {l:'Type',f:'type'},
-      {l:'Source',f:'source',r:r=>srcBadge(r.source,false)},
+      {l:'Source',k:'ap.source',f:'source',r:r=>srcBadge(r.source,false)},
       {l:'Total (ms)',k:'pf.total',f:'total',t:'n'},
       {l:'% Busy',k:'pf.pct',f:'pct',t:'n',r:r=>r.pct!=null?r.pct.toFixed(1)+'%':''},
       {l:'% Total',k:'pf.pctTotal',f:'pctTotal',t:'n',r:r=>r.pctTotal!=null?r.pctTotal.toFixed(3)+'%':''},
@@ -4318,7 +4369,7 @@ function renderDiff(d,elId){
     if(cc.libraries){
       (cc.libraries.added||[]).forEach(l=>o+='<div class="diff-item diff-add">+ Library: '+h(l.namespace+'/'+l.name)+(l.version?' v'+l.version:'')+'</div>');
       (cc.libraries.removed||[]).forEach(l=>o+='<div class="diff-item diff-rem">- Library: '+h(l.namespace+'/'+l.name)+(l.version?' v'+l.version:'')+'</div>');
-      (cc.libraries.versionChanged||[]).forEach(l=>o+='<div class="diff-item diff-chg">~ Library: '+h(l.namespace+'/'+l.name)+' v'+l.from+' → v'+l.to+'</div>');
+      (cc.libraries.versionChanged||[]).forEach(l=>o+='<div class="diff-item diff-chg">~ Library: '+h(l.namespace+'/'+l.name)+' v'+h(l.from)+' → v'+h(l.to)+'</div>');
     }
     if(cc.hubVariables){
       (cc.hubVariables.added||[]).forEach(v=>o+='<div class="diff-item diff-add">+ Hub Variable: '+h(v.name)+(v.type?' ('+h(v.type)+')':'')+'</div>');
@@ -4327,6 +4378,77 @@ function renderDiff(d,elId){
     }
   }
   el.innerHTML=o;
+}
+
+// ===== Z-WAVE DEVICE FIRMWARE UPDATES =====
+// The hub's firmware updater (Z-Wave JS) offers updates from the Z-Wave JS firmware service:
+// /hub/zwave/deviceFirmware/available?nodeId=n → {success, updates:[{updateId, version, channel,
+// changelog, downgrade, region, targets}]} or {success:false, message}. The service matches a
+// device on manufacturer, product type and id and firmware version only, never hardware version,
+// so an offer can be for another hardware revision; batchCandidates gives the node's.
+// Read-only here: Hub Inspector never starts an update; the hub's Z-Wave Details page does.
+// Online discovery (the Z-Wave JS firmware database) came with 2.5.1.138 (release notes); the
+// 2.5.0 updater takes uploaded files only. An unknown firmware shows the button; a 404 explains.
+const ZW_FW_DISCOVERY_MIN_FW='2.5.1.138';
+function zwFwSupported(z,fw){
+  if(!z||!z.zwaveJS||!(z.nodeCount>0))return false;
+  return !fw||zwFwCmp(fw,ZW_FW_DISCOVERY_MIN_FW)>=0;
+}
+function zwFwRows(devices,results,names){
+  return devices.map(dv=>{
+    const r=results[dv.nodeId]||{};const ups=(r.updates||[]).filter(u=>u&&u.version);
+    const newer=ups.filter(u=>u.downgrade===false).sort((a,b)=>zwFwCmp(b.normalizedVersion||b.version,a.normalizedVersion||a.version));
+    const nm=(names&&names[dv.nodeId])||{};
+    return{nodeId:dv.nodeId,name:nm.name||dv.label||('Node '+dv.nodeId),deviceId:nm.deviceId||null,
+      error:r.success===false?(r.message||'Check failed'):null,
+      newest:newer[0]||null,newerCount:newer.length,older:ups.filter(u=>u.downgrade!==false).length,
+      hardwareVersion:r.hardwareVersion!=null?r.hardwareVersion:null};
+  }).sort((a,b)=>(b.newest?1:0)-(a.newest?1:0)||(b.error?1:0)-(a.error?1:0)||a.nodeId-b.nodeId);
+}
+// Compares "1.40.0" and "1.8.0-beta" style versions numerically; a prerelease sorts before its release.
+function zwFwCmp(a,b){
+  const p=v=>{const m=String(v||'').split('-');return{n:m[0].split('.').map(x=>parseInt(x,10)||0),pre:m.length>1}};
+  const x=p(a),y=p(b);
+  for(let i=0;i<Math.max(x.n.length,y.n.length);i++){const d=(x.n[i]||0)-(y.n[i]||0);if(d)return d}
+  return (x.pre?0:1)-(y.pre?0:1);
+}
+async function zwFwCheck(btn,d){
+  const out=document.getElementById('zwFw'),info=document.getElementById('zwFwInfo');
+  let ip=RC.hubIp;
+  if(!ip){try{const dd=await api('dashboard');ip=dd&&dd.hub&&dd.hub.ip;RC.hubIp=ip}catch(e){}}
+  if(!ip){info.textContent='Hub IP unknown.';return}
+  const get=async path=>{const r=await fetch('http://'+ip+path,{credentials:'include'});if(r.status===404)throw Object.assign(new Error('this hub\'s firmware has no online firmware check (it needs '+ZW_FW_DISCOVERY_MIN_FW+' or later)'),{fw:true});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
+  btn.disabled=true;btn.textContent='Checking…';out.innerHTML='';
+  try{
+    const list=await get('/hub/zwave/deviceFirmware/devices');
+    if(!list||list.success===false||list.available===false){info.textContent='The hub\'s firmware updater is not available here'+(list&&list.message?': '+list.message:'.');return}
+    const devs=list.devices||[],results={};let done=0;
+    const names={};((d.zwave&&d.zwave.mesh&&d.zwave.mesh.nodes)||[]).forEach(n=>{if(n.nodeId!=null)names[n.nodeId]={name:n.name,deviceId:n.deviceId}});
+    const one=async dv=>{
+      try{results[dv.nodeId]=await get('/hub/zwave/deviceFirmware/available?nodeId='+dv.nodeId)}
+      catch(e){if(e.fw)throw e;results[dv.nodeId]={success:false,message:e.message}}
+      const r=results[dv.nodeId];
+      if(r&&(r.updates||[]).some(u=>u.downgrade===false)){
+        try{const c=await get('/hub/zwave/deviceFirmware/batchCandidates?nodeId='+dv.nodeId);if(c&&c.fingerprint)r.hardwareVersion=c.fingerprint.hardwareVersion}catch(e){}
+      }
+      info.textContent='Checked '+(++done)+' of '+devs.length+' nodes…';
+    };
+    // Two at a time: each check waits on an internet request made by the hub.
+    const q=devs.slice();await Promise.all([0,1].map(async()=>{while(q.length)await one(q.shift())}));
+    const rows=zwFwRows(devs,results,names);
+    const n=rows.filter(r=>r.newest).length,errs=rows.filter(r=>r.error).length;
+    info.textContent=(n?n+' of '+rows.length+' nodes have a newer firmware version':'No newer firmware for the '+rows.length+' nodes')+(errs?'; '+errs+' could not be checked':'')+' · '+new Date().toLocaleTimeString();
+    tbl('zwFw',[
+      {l:'Device',f:'name',r:r=>r.deviceId?dlink(r.deviceId,r.name):h(Obf.nm(r.name))},
+      {l:'Node',f:'nodeId',t:'n'},
+      {l:'Newer version',f:'newest',ff:r=>r.newest?'2':r.error?'1':'0',r:r=>r.error?'<span class="muted">'+h(r.error)+'</span>':r.newest?'<b>'+h(r.newest.version)+'</b>'+(r.newest.channel&&r.newest.channel!=='stable'?' <span class="badge b-warn">'+h(r.newest.channel)+'</span>':'')+(r.newerCount>1?' <span class="muted">(+'+(r.newerCount-1)+' more)</span>':''):'<span class="muted">none</span>'},
+      {l:'Older versions offered',f:'older',t:'n',r:r=>r.error?'—':String(r.older)},
+      {l:'Hardware version',f:'hardwareVersion',t:'n',r:r=>r.hardwareVersion!=null?h(r.hardwareVersion):'—'},
+      {l:'Changelog',f:'newest',ff:r=>r.newest&&r.newest.changelog||'',r:r=>r.newest&&r.newest.changelog?'<details><summary>Read</summary><div style="white-space:pre-wrap;font-size:12px;max-width:640px">'+h(r.newest.changelog)+'</div></details>':'—'}
+    ],rows,{sc:2,sd:'desc',filter:false});
+    if(n)out.insertAdjacentHTML('beforeend','<div class="alert a-warn" style="margin-top:8px">The firmware service does not check hardware versions: read the changelog for the hardware a version is for before updating. Updates run from the hub\'s <a href="/hub/zwaveInfo" target="_blank" rel="noopener" style="color:var(--link)">Z-Wave Details</a> page.</div>');
+  }catch(e){info.textContent='Check failed: '+e.message+(e.fw?'':' (it works only on the hub\'s local network, signed in to the hub)')}
+  finally{btn.disabled=false;btn.textContent='Check for firmware updates'}
 }
 
 // ===== TAB: CONFIG =====
@@ -4586,7 +4708,8 @@ const RC={
     filters:null,         // {q:[terms]} free-text tail filter (mirrors the Zigbee sub-tab)
     lastAggregateAt:0,    // throttle the kind-breakdown re-render to ~1 Hz during ingest
     stack:null,           // resolved at Start time from RC.zwaveStack — picks the per-stack row mapper
-    nodeById:null         // decimal nodeId → {deviceId,name}; built on load from dashboard zwaveMesh, backfills null-identity frames
+    nodeById:null,        // decimal nodeId → {deviceId,name}; built on load from dashboard zwaveMesh, backfills null-identity frames
+    aggSort:{top1:{sc:1,sd:'desc'},top5:{sc:1,sd:'desc'},sig:{sc:3,sd:'asc'},tx:{sc:4,sd:'desc'}}
   },
   matter:{                                       // sub-tab state — poll-based capture
     buf:null,                  // FrameBuffer (line-oriented, one push per CHIP line)
@@ -5133,7 +5256,8 @@ function rcZbRenderTailHtml(rows, selectedRaw){
   const td='padding:5px 10px;font-size:12px;border-top:1px solid rgba(255,255,255,0.05);vertical-align:top';
   const tdMono=td+';font-family:ui-monospace,SFMono-Regular,Menlo,monospace';
   let html='<table style="width:100%;border-collapse:collapse"><thead><tr>';
-  ['Time','Name','DNI','EP','LQI','RSSI','Cluster','Command','Decoded'].forEach(l=>html+='<th style="'+th+'">'+l+'</th>');
+  [['Time'],['Name'],['DNI','rc.zbDni'],['EP','rc.zbEp'],['LQI','rc.zbLqi'],['RSSI','rc.zbRssi'],['Cluster','rc.zbCluster'],['Command','rc.zbCmd'],['Decoded','rc.zbDecoded']]
+    .forEach(([l,k])=>html+='<th style="'+th+'">'+l+helpBtn(k)+'</th>');
   html+='</tr></thead><tbody>';
   rows.forEach((r,idx)=>{
     const sel=r._raw===selectedRaw;
@@ -5227,6 +5351,7 @@ function renderZwaveSubTab(){
     <div id="rc-zw-live"></div>
     <div id="rc-zw-aggregates"></div>
   `;
+  document.getElementById('rc-zw-aggregates').addEventListener('click',rcZwHandleAggSortClick);
   document.getElementById('rc-zw-start').addEventListener('click',rcZwStart);
   document.getElementById('rc-zw-stop').addEventListener('click',rcZwStop);
   document.getElementById('rc-zw-dl').addEventListener('click',rcZwDownload);
@@ -5449,8 +5574,15 @@ function rcZwJsFrameToRow(text){
   const s=first.replace(/^\s+/,'');
   const g=s.charCodeAt(0);
   const dir=g===0x00BB?'TX':g===0x00AB?'RX':'';        // » outbound / « inbound (host↔controller)
-  const tags=first.match(/\[[^\]]+\]/g)||[];
-  const kind=tags.length?tags[0].slice(1,-1)           // REQ / RES / ACK
+  // A node's lines start with a [Node NNN] tag (decimal, zero-padded); the frame kind is the next tag.
+  const nodeTag=/^\[Node (\d+)\]$/;
+  const allTags=first.match(/\[[^\]]+\]/g)||[];
+  const nt=allTags.length?nodeTag.exec(allTags[0]):null;
+  const node=nt?+nt[1]:null;
+  const tags=nt?allTags.slice(1):allTags;
+  const ent=node!=null&&RC.zwave.nodeById?RC.zwave.nodeById[node]:null;
+  const kind=nt&&!/^\[(REQ|RES|ACK)\]$/.test(tags[0]||'')?'state'   // value change or note about a node
+    :tags.length?tags[0].slice(1,-1)                   // REQ / RES / ACK
     :/\(\d+ bytes\)/.test(first)?'bytes'               // raw serial data frame
     :'state';                                          // queue-idle/busy and other bare lines
   return{
@@ -5458,7 +5590,9 @@ function rcZwJsFrameToRow(text){
     src:f.sourceLabel||'',
     dir:dir,
     kind:kind,
-    _deviceId:(f.deviceId>0?f.deviceId:null),          // link only real Hubitat device ids (untested: none in sample)
+    node:node,
+    device:(ent&&ent.name)||'',
+    _deviceId:(f.deviceId>0?f.deviceId:(ent&&ent.deviceId)||null),   // the socket sends -999 even for node traffic
     summary:s.replace(/^[»«]\s*/,'').replace(/\s{2,}/g,'  '),
     multiline:msg.indexOf('\n')!==-1,
     _raw:text
@@ -5494,11 +5628,11 @@ function rcZwRenderTailHtml(rows, selectedRaw, stack){
   const tdFlex=tdMono+';width:100%;max-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; // absorb slack + ellipsis
   const legacy=stack==='legacy';
   const js=stack==='js';
-  const cols=legacy?['Time','Node','Device','Dir','Speed','RSSI','Tx','Route','Seq']
-    :js?['Time','Src','Dir','Kind','Node/Device','Summary']
-    :['Time','Raw'];
+  const cols=legacy?[['Time'],['Node'],['Device'],['Dir','rc.zwDir'],['Speed','rc.zwSpeed'],['RSSI','rc.zwRssi'],['Tx','rc.zwTx'],['Route','rc.zwRoute'],['Seq','rc.zwSeq']]
+    :js?[['Time'],['Src','rc.zjSrc'],['Dir','rc.zjDir'],['Kind','rc.zjKind'],['Node/Device'],['Summary']]
+    :[['Time'],['Raw']];
   let html='<table style="width:100%;border-collapse:collapse"><thead><tr>';
-  cols.forEach(l=>html+='<th style="'+th+'">'+l+'</th>');
+  cols.forEach(([l,k])=>html+='<th style="'+th+'">'+l+helpBtn(k)+'</th>');
   html+='</tr></thead><tbody>';
   rows.forEach((r,idx)=>{
     const sel=r._raw===selectedRaw;
@@ -5526,7 +5660,8 @@ function rcZwRenderTailHtml(rows, selectedRaw, stack){
       html+='<td style="'+tdT+'"><span class="badge">'+h(r.src)+'</span></td>';
       html+='<td style="'+tdT+';'+dirCls+'">'+h(r.dir||'')+'</td>';
       html+='<td style="'+tdT+'">'+h(r.kind||'')+'</td>';
-      html+='<td style="'+tdT+'">'+(r._deviceId?dlink(r._deviceId,String(r._deviceId)):'<span style="color:var(--muted,#888)">—</span>')+'</td>';
+      html+='<td style="'+tdT+'">'+(r._deviceId?dlink(r._deviceId,r.device||('Node '+r.node)):r.node!=null?h(r.device||'Node '+r.node):'<span style="color:var(--muted,#888)">—</span>')
+        +(r.node!=null&&r.device?' <span style="color:var(--muted,#888)">('+r.node+')</span>':'')+'</td>';
       html+='<td style="'+tdFlex+'">'+h(r.summary||'')+(r.multiline?' <span style="color:var(--muted,#888)">⋯</span>':'')+'</td>';
     }else{
       html+='<td style="'+tdT+'">'+h(r.time)+'</td>';
@@ -5558,21 +5693,111 @@ function rcZwHandleTailClick(e){
 // Kind-breakdown card (JS stack only): frame-type mix over the recent window. Legacy frames have no
 // Kind concept, so the card is empty for that stack. Reuses the generic aggregator + bar chart; the
 // breakdown reflects the full recording window, independent of the tail filter (matches Zigbee).
+// Per-node rollups of a Z-Wave capture window, for the aggregate cards. lines: raw socket lines.
+// Z/IP: every frame carries the radio's transmit report (time, speed, repeaters, per-hop RSSI).
+// Z-Wave JS: the node shows only as a [Node NNN] tag in zwave-js's log text. A received message
+// carries its RSSI and command classes; a sent one its callback id, and the transmit report that
+// follows ("« [REQ] [SendDataBridge] … transmit status") names that callback id, not the node.
+// The socket is lossy, so a report whose request was not seen counts as unattributed.
+const RC_ZW_KBIT={'9.6':'9.6k','40':'40k','100':'100k'};
+function rcZwSummarize(lines,stack){
+  const nodes=new Map(),ccs={},noise={};let unattributed=0;
+  const nodeOf=n=>{let e=nodes.get(n);if(!e){e={node:n,rx:0,tx:0,rssi:[],rep:{n:0,fail:0,ms:[],slow:0,routed:0,retries:0,routeChg:0}};nodes.set(n,e)}return e};
+  const report=(e,r)=>{const q=e.rep;q.n++;if(r.fail)q.fail++;if(r.ms!=null)q.ms.push(r.ms);if(r.speed==='9.6k')q.slow++;if(r.routed)q.routed++;
+    if(r.retries)q.retries+=r.retries;if(r.routeChg)q.routeChg++};
+  if(stack==='legacy'){
+    lines.forEach(l=>{const r=rcZwLegacyFrameToRow(l);if(!r||!r.node||isNaN(+r.node))return;const e=nodeOf(+r.node);
+      if(r.dir==='TX')e.tx++;else e.rx++;
+      if(r.rssiVal!=null)e.rssi.push(r.rssiVal);
+      report(e,{ms:r.txMs,speed:r.speed,routed:!!r.repeaters,routeChg:r.routeChanged})});
+  }else if(stack==='js'){
+    const cbNode=new Map();
+    lines.forEach(l=>{let f;try{f=JSON.parse(l)}catch(e){return}
+      const m=(f&&f.plainTextMessage)||'';const first=m.split('\n')[0].trim();
+      let g=/^([»«])\s*\[Node (\d+)\] \[(?:REQ|RES)\] \[(\w+)\]/.exec(first);
+      if(g){const e=nodeOf(+g[2]);
+        if(g[1]==='«'){e.rx++;const r=/(?:^|\n)[\s│]*RSSI:\s*(-?\d+) dBm/.exec(m);if(r)e.rssi.push(+r[1]);
+          const cc=[...m.matchAll(/└─\[([A-Za-z0-9]+?)CC[A-Za-z0-9]*\]/g)].pop();if(cc)ccs[cc[1]]=(ccs[cc[1]]||0)+1}
+        else{e.tx++;const c=/callback id:\s*(\d+)/.exec(m);if(c)cbNode.set(c[1],+g[2])}
+        return}
+      if(/^«\s*\[(?:REQ|RES)\] \[SendData\w*\]/.test(first)&&/transmit status:/.test(m)){
+        const c=/callback id:\s*(\d+)/.exec(m),n=c?cbNode.get(c[1]):undefined;
+        if(n==null){unattributed++;return}
+        const st=/transmit status:\s*([A-Za-z]+)(?:, took (\d+) ms)?/.exec(m)||[];
+        const rep=/repeater node IDs:\s*([\d, ]+)/.exec(m),att=/routing attempts:\s*(\d+)/.exec(m),sp=/route speed:[^,\n]*,\s*([\d.]+) kbit/.exec(m);
+        report(nodeOf(n),{fail:st[1]&&st[1]!=='OK',ms:st[2]!=null?+st[2]:null,speed:sp?(RC_ZW_KBIT[sp[1]]||sp[1]+'k'):'',
+          routed:!!(rep&&rep[1].trim()),retries:att?Math.max(0,+att[1]-1):0,routeChg:/route failed here:/.test(m)});
+        return}
+      if(/^«\s*\[RES\] \[GetBackgroundRSSI\]/.test(first))
+        for(const c of m.matchAll(/channel (\d+):\s*(-?\d+) dBm/g)){const k=+c[1],v=+c[2];const e=noise[k]||(noise[k]=[]);e.push(v)}
+    });
+  }
+  const stats=a=>a.length?{n:a.length,min:Math.min(...a),max:Math.max(...a),avg:Math.round(a.reduce((x,y)=>x+y,0)/a.length)}:null;
+  return{
+    nodes:[...nodes.values()].map(e=>({node:e.node,rx:e.rx,tx:e.tx,frames:e.rx+e.tx,rssi:stats(e.rssi),
+      rep:e.rep.n?{n:e.rep.n,fail:e.rep.fail,ms:stats(e.rep.ms),slow:e.rep.slow,routed:e.rep.routed,retries:e.rep.retries,routeChg:e.rep.routeChg}:null})),
+    ccs:Object.entries(ccs).map(([k,v])=>({k,v})).sort((a,b)=>b.v-a.v),
+    noise:Object.entries(noise).map(([k,a])=>Object.assign({channel:+k,last:a[a.length-1]},stats(a))).sort((a,b)=>a.channel-b.channel),
+    unattributed
+  };
+}
+
+function rcZwHandleAggSortClick(e){
+  const th=e.target.closest('th[data-c]');if(!th)return;
+  const wrap=th.closest('[id^="rc-zw-"]');if(!wrap)return;
+  const key={'rc-zw-top1':'top1','rc-zw-top5':'top5','rc-zw-sig':'sig','rc-zw-tx':'tx'}[wrap.id];if(!key)return;
+  const s=RC.zwave.aggSort[key],ci=+th.dataset.c;
+  if(s.sc===ci)s.sd=s.sd==='asc'?'desc':'asc';else{s.sc=ci;s.sd='desc'}
+}
+
 function rcZwRenderAggregates(){
   const z=RC.zwave;
   const container=document.getElementById('rc-zw-aggregates');
   if(!container)return;
   const stk=z.stack||RC.zwaveStack;
-  if(stk!=='js'||!z.buf||z.buf.count()===0){container.innerHTML='';return}
-  const win=z.buf.window(5*60*1000);
-  const rows=win.frames.map(fr=>rcZwJsFrameToRow(fr.line)).filter(Boolean);
-  const kinds=rcZbAggregateBy(rows,r=>r.kind||null);
-  if(!kinds.length){container.innerHTML='';return}
-  const truncNote=win.fullCoverage?'':'<div style="font-size:12px;color:var(--warn);margin-bottom:4px">Window truncated to last '+Math.round((Date.now()-win.coverFrom)/1000)+' s of buffer.</div>';
-  container.innerHTML='<div class="card" style="margin-top:12px"><h3 style="margin-top:0">Kind breakdown '
-    +'<span style="font-weight:normal;font-size:12px;opacity:.7">— frame types over the last 5 min</span></h3>'
-    +truncNote+'<div id="rc-zw-kinds"></div></div>';
-  renderBarChart(kinds.map(k=>({label:k.k,value:k.v})),'rc-zw-kinds',{labelWidth:70});
+  if((stk!=='js'&&stk!=='legacy')||!z.buf||z.buf.count()===0){container.innerHTML='';return}
+  const win1=z.buf.window(60*1000),win5=z.buf.window(5*60*1000);
+  const lines5=win5.frames.map(fr=>fr.line);
+  const s1=rcZwSummarize(win1.frames.map(fr=>fr.line),stk),s5=rcZwSummarize(lines5,stk);
+  const kinds=stk==='js'?rcZbAggregateBy(lines5.map(rcZwJsFrameToRow).filter(Boolean),r=>r.kind||null):[];
+  const trunc=w=>w.fullCoverage?'':'<div style="font-size:12px;color:var(--warn);margin-bottom:4px">Window truncated to last '+Math.round((Date.now()-w.coverFrom)/1000)+' s of buffer.</div>';
+  const nm=n=>{const e=z.nodeById&&z.nodeById[n];return{name:(e&&e.name)||('Node '+n),deviceId:(e&&e.deviceId)||null}};
+  const devCol={l:'Device',f:'name',r:r=>(r.deviceId?dlink(r.deviceId,r.name):h(r.name))+' <span class="muted">('+r.node+')</span>'};
+  const top=s=>s.nodes.filter(n=>n.frames).sort((a,b)=>b.frames-a.frames).slice(0,10).map(n=>Object.assign({},n,nm(n.node)));
+  const sig=s5.nodes.filter(n=>n.rssi).map(n=>Object.assign({frames:n.rssi.n,min:n.rssi.min,avg:n.rssi.avg,max:n.rssi.max},nm(n.node),{node:n.node})).sort((a,b)=>a.avg-b.avg).slice(0,10);
+  const tx=s5.nodes.filter(n=>n.rep).map(n=>Object.assign({reports:n.rep.n,fail:stk==='js'?n.rep.fail:null,avg:n.rep.ms?n.rep.ms.avg:null,max:n.rep.ms?n.rep.ms.max:null,
+    slow:n.rep.slow,routed:n.rep.routed,trouble:stk==='js'?n.rep.retries:n.rep.routeChg},nm(n.node),{node:n.node})).sort((a,b)=>(b.max||0)-(a.max||0)).slice(0,10);
+  const sub=t=>'<span style="font-weight:normal;font-size:12px;opacity:.7">'+t+'</span>';
+  let o='<div class="card" style="margin-top:12px"><h3 style="margin-top:0">Aggregates</h3>'
+    +'<div style="display:grid;grid-template-columns:1fr 1fr'+(kinds.length?' 1fr':'')+';gap:16px">'
+    +'<div><h4>Top talkers (1 min)'+helpBtn('rc.zwTalkers')+'</h4>'+trunc(win1)+'<div id="rc-zw-top1"></div></div>'
+    +'<div><h4>Top talkers (5 min)'+helpBtn('rc.zwTalkers')+'</h4>'+trunc(win5)+'<div id="rc-zw-top5"></div></div>'
+    +(kinds.length?'<div><h4>Kind breakdown (5 min)'+helpBtn('rc.zjKind')+'</h4><div id="rc-zw-kinds"></div></div>':'')
+    +'</div></div>';
+  if(sig.length||tx.length)o+='<div class="card" style="margin-top:12px"><h3 style="margin-top:0">Links (last 5 min) '+sub('— weakest signal and slowest transmissions first')+'</h3>'
+    +'<div style="display:grid;grid-template-columns:1fr 2fr;gap:16px">'
+    +'<div><h4 style="margin-top:0">Received signal (dBm)'+helpBtn('rc.zwSig')+'</h4><div id="rc-zw-sig"></div></div>'
+    +'<div><h4 style="margin-top:0">Transmissions'+helpBtn(stk==='js'?'rc.zwTxJs':'rc.zwTxZip')+'</h4>'
+    +(s5.unattributed?'<div class="muted" style="font-size:12px;margin-bottom:4px">'+s5.unattributed+' transmit report'+(s5.unattributed===1?'':'s')+' not matched to a node (the request line was not received).</div>':'')
+    +'<div id="rc-zw-tx"></div></div></div></div>';
+  if(s5.ccs.length||s5.noise.length)o+='<div class="card" style="margin-top:12px"><div style="display:grid;grid-template-columns:2fr 1fr;gap:16px">'
+    +'<div><h4 style="margin-top:0">Command classes received (5 min)'+helpBtn('rc.zwCc')+'</h4><div id="rc-zw-cc">'+(s5.ccs.length?'':'<span class="muted" style="font-size:12px">no device messages</span>')+'</div></div>'
+    +'<div><h4 style="margin-top:0">Background noise (dBm)'+helpBtn('rc.zwNoise')+'</h4><div id="rc-zw-noise">'+(s5.noise.length?'':'<span class="muted" style="font-size:12px">no reading in this window</span>')+'</div></div>'
+    +'</div></div>';
+  container.innerHTML=o;
+  const S=z.aggSort,ms=v=>v==null?'—':v;
+  const talkCols=[devCol,{l:'Frames',f:'frames',t:'n'},{l:'RX',f:'rx',t:'n'},{l:'TX',f:'tx',t:'n'}];
+  tbl('rc-zw-top1',talkCols,top(s1),{filter:false,sc:S.top1.sc,sd:S.top1.sd});
+  tbl('rc-zw-top5',talkCols,top(s5),{filter:false,sc:S.top5.sc,sd:S.top5.sd});
+  if(kinds.length)renderBarChart(kinds.map(k=>({label:k.k,value:k.v})),'rc-zw-kinds',{labelWidth:70});
+  if(sig.length)tbl('rc-zw-sig',[devCol,{l:'Frames',f:'frames',t:'n'},{l:'Min',f:'min',t:'n'},{l:'Avg',f:'avg',t:'n'},{l:'Max',f:'max',t:'n'}],sig,{filter:false,sc:S.sig.sc,sd:S.sig.sd});
+  else if(document.getElementById('rc-zw-sig'))document.getElementById('rc-zw-sig').innerHTML='<span class="muted" style="font-size:12px">no received signal readings</span>';
+  if(tx.length)tbl('rc-zw-tx',[devCol,{l:'Reports',f:'reports',t:'n'},{l:'Failed',f:'fail',t:'n',r:r=>r.fail==null?'—':r.fail?'<b style="color:var(--crit)">'+r.fail+'</b>':'0'},
+    {l:'Avg ms',f:'avg',t:'n',r:r=>ms(r.avg)},{l:'Max ms',f:'max',t:'n',r:r=>ms(r.max)},{l:'9.6k',f:'slow',t:'n'},{l:'Via repeaters',f:'routed',t:'n'},
+    {l:stk==='js'?'Retries':'Route changes',f:'trouble',t:'n'}],tx,{filter:false,sc:S.tx.sc,sd:S.tx.sd});
+  else if(document.getElementById('rc-zw-tx'))document.getElementById('rc-zw-tx').innerHTML='<span class="muted" style="font-size:12px">no transmit reports</span>';
+  if(s5.ccs.length)renderBarChart(s5.ccs.slice(0,12).map(c=>({label:c.k,value:c.v})),'rc-zw-cc',{labelWidth:140});
+  if(s5.noise.length)tbl('rc-zw-noise',[{l:'Channel',f:'channel',t:'n'},{l:'Last',f:'last',t:'n'},{l:'Avg',f:'avg',t:'n'},{l:'Max',f:'max',t:'n'}],s5.noise,{filter:false,sc:0,sd:'asc'});
 }
 
 // ===== RADIO CAPTURE: MATTER SUB-TAB =====
@@ -5791,7 +6016,58 @@ function matterDedupAppend(prevTail, next, k){
 // device closes its window). "Failed to get commissionee device" and "Failed to unpair the device"
 // follow every StopPairing without a session (a failure, a cancel, a timeout), so they explain
 // nothing. Subscription lines name the peer as <fabric index>:<node id hex>. Returns one hit per
-// matching line: {key, node, line, epoch, text}; node is the decimal node id or null.
+// matching line: {key, node, line, epoch, text}; node is the decimal node id or null. The
+// 'liveness' and 'subscribed' hits carry no text: matterLivenessTriage turns them into problems.
+// A liveness timeout alone is not a problem. The SDK's ReadClient logs it, schedules a resubscribe
+// ("Will try to resubscribe … at retry index 0 after 0ms") and logs "Subscription established"
+// when the device answers, so a device that blinked reconnects in seconds. matterLivenessTriage
+// keeps state across polls (st, reset with the capture) and reports only:
+//   liveness          no reconnect within MATTER_LIVENESS_GRACE_MS of hub time after the timeout
+//   liveness-repeat   MATTER_LIVENESS_REPEAT timeouts of one node within MATTER_LIVENESS_REPEAT_MS
+//   liveness-group    MATTER_LIVENESS_GROUP nodes timing out within MATTER_LIVENESS_GROUP_MS: one
+//                     network event (a border router or access point restarting, a power cut)
+// hubNow is the hub's clock in ms (log timestamps are the hub's). Other hits pass through.
+const MATTER_LIVENESS_GRACE_MS=5*60000, MATTER_LIVENESS_REPEAT=3, MATTER_LIVENESS_REPEAT_MS=3600000,
+  MATTER_LIVENESS_GROUP=3, MATTER_LIVENESS_GROUP_MS=60000;
+function matterLivenessTriage(st, hits, hubNow){
+  st.pending=st.pending||new Map(); st.history=st.history||new Map(); st.recent=st.recent||[];
+  const out=[];
+  for(const x of hits){
+    if(x.key==='subscribed'){st.pending.delete(x.node);continue}
+    if(x.key!=='liveness'){out.push(x);continue}
+    const t=x.epoch!=null?x.epoch:hubNow;
+    if(!st.pending.has(x.node))st.pending.set(x.node,{line:x.line,epoch:t});
+    const hist=(st.history.get(x.node)||[]).filter(e=>t-e<MATTER_LIVENESS_REPEAT_MS);hist.push(t);
+    st.history.set(x.node,hist);
+    if(hist.length>=MATTER_LIVENESS_REPEAT)out.push({key:'liveness-repeat',node:x.node,line:x.line,epoch:t,
+      text:'Node '+x.node+' stopped reporting '+hist.length+' times in the last hour. The device keeps losing power or network, even if it reconnects each time.'});
+    st.recent=st.recent.filter(r=>t-r.epoch<MATTER_LIVENESS_GROUP_MS);st.recent.push({node:x.node,epoch:t});
+    const nodes=new Set(st.recent.map(r=>r.node));
+    if(nodes.size>=MATTER_LIVENESS_GROUP&&!(st.groupAt!=null&&t-st.groupAt<MATTER_LIVENESS_GROUP_MS)){
+      st.groupAt=t;
+      out.push({key:'liveness-group',node:null,line:x.line,epoch:t,
+        text:nodes.size+' Matter devices stopped reporting within a minute: most likely one network event (a Thread border router or Wi-Fi access point restarting, or a power cut), not '+nodes.size+' faulty devices. Devices still offline after 5 minutes are listed on their own.'});
+    }
+  }
+  for(const [node,p] of st.pending){
+    if(hubNow-p.epoch<MATTER_LIVENESS_GRACE_MS)continue;
+    st.pending.delete(node);
+    out.push({key:'liveness',node,line:p.line,epoch:p.epoch,
+      text:'Node '+node+' stopped reporting to the hub and has not reconnected within 5 minutes: the device is off, out of range or off the network. The hub keeps retrying.'});
+  }
+  return out;
+}
+// The hub's clock now, from the newest log timestamp seen plus the time since it was seen.
+function rcMatterHubNow(m, lines){
+  for(const ln of lines){
+    const ts=/^(?:\x1b\[[0-9;]*m)*\[(\d+)\.(\d+)\]/.exec(ln);
+    if(!ts)continue;
+    const e=Number(ts[1])*1000+Number(ts[2].slice(0,3).padEnd(3,'0'));
+    if(!m.hubClock||e>=m.hubClock.epoch)m.hubClock={epoch:e,at:Date.now()};
+  }
+  return m.hubClock?m.hubClock.epoch+(Date.now()-m.hubClock.at):Date.now();
+}
+
 const MATTER_NOC_STATUS={1:'InvalidPublicKey',2:'InvalidNodeOpId',3:'InvalidNOC',4:'MissingCsr',5:'TableFull',
   6:'InvalidAdminSubject',9:'FabricConflict',10:'LabelConflict',11:'InvalidFabricIndex'};
 function matterPairingHints(lines){
@@ -5832,8 +6108,10 @@ function matterPairingHints(lines){
     m=/Subscription Liveness timeout with SubscriptionID = \S+, Peer = \d+:([0-9A-F]{16})/i.exec(ln);
     if(m){
       const node=nodeOf(m[1]);
-      out.push({key:'liveness',node,line:ln,epoch,text:'Node '+node+' stopped reporting to the hub (no update within the interval it agreed to). The hub tries to reconnect; if this repeats, the device is losing power or network.'});continue;
+      out.push({key:'liveness',node,line:ln,epoch});continue;
     }
+    m=/Subscription established in \d+ms.*?Peer = \d+:([0-9A-F]{16})/i.exec(ln);
+    if(m){out.push({key:'subscribed',node:nodeOf(m[1]),line:ln,epoch});continue}
     m=/OperationalSessionSetup\[\d+:([0-9A-F]{16})\]: operational discovery failed/i.exec(ln);
     if(m){
       const node=nodeOf(m[1]);
@@ -6458,7 +6736,7 @@ function rcMatterStart(){
   m.firstPollDone=false;
   m.lastErr=null;
   m.components=[];
-  m.hints=[];rcMatterRenderHints();
+  m.hints=[];m.liveness={};m.hubClock=null;rcMatterRenderHints();
   m.deviceByNode = new Map();
   rcMatterFetchDeviceMap();
   document.getElementById('rc-m-pause').textContent='Pause capture';
@@ -6479,7 +6757,7 @@ function rcMatterPause(){
 }
 
 function rcMatterClear(){
-  const m=RC.matter;if(m.buf)m.buf.clear();m.displayBuf=[];rcResetRate(m);m.lastTail=[];m.components=[];m.hints=[];m.deviceByNode=new Map();m.rotations=0;m.firstPollDone=false;m.lastErr=null;
+  const m=RC.matter;if(m.buf)m.buf.clear();m.displayBuf=[];rcResetRate(m);m.lastTail=[];m.components=[];m.hints=[];m.liveness={};m.hubClock=null;m.deviceByNode=new Map();m.rotations=0;m.firstPollDone=false;m.lastErr=null;
   rcMatterRenderHints();rcMatterRenderAggregates();
   rcMatterUpdateMetrics();rcMatterRenderTail({repin:true});
 }
@@ -6551,7 +6829,8 @@ function rcMatterPoll(){
         // treat as a full-buffer rotation (improbable at 2 s vs ~2 h buffer).
         m.rotations++;
       }
-      const hints=matterPairingHints(r.appended);
+      const hints=matterLivenessTriage(m.liveness||(m.liveness={}),matterPairingHints(r.appended),rcMatterHubNow(m,r.appended));
+      if(hints.some(x=>x.node!=null&&!m.deviceByNode.has(Number(x.node))))rcMatterRefreshDeviceMap();
       if(hints.length){
         // One entry per problem and node; a repeat more than 1 s after the last raises its count
         // (a wrong code fails 20 times, 1.5 s apart; one AddNOC failure logs 6 lines in 25 ms).
@@ -6601,6 +6880,13 @@ function rcMatterPoll(){
 // so the Structured renderer can resolve peer NodeIDs to Hubitat device labels. Failures are
 // silent — the table just shows the bare NodeID hex. Triggers a re-render on success so
 // already-painted rows pick up the names without waiting for the next 1 Hz tick.
+// A hint naming a node the map lacks (a device paired during the capture) refetches the map, at
+// most once a minute.
+function rcMatterRefreshDeviceMap(){
+  const m=RC.matter,now=Date.now();
+  if(m._mapFetchAt&&now-m._mapFetchAt<60000)return;
+  m._mapFetchAt=now;rcMatterFetchDeviceMap();
+}
 function rcMatterFetchDeviceMap(){
   const m = RC.matter;
   if(!RC.hubIp) return Promise.resolve();
@@ -6615,6 +6901,7 @@ function rcMatterFetchDeviceMap(){
       }
       m.deviceByNode = map;
       if(m.state === 'polling') rcMatterRenderTail({});
+      rcMatterRenderHints();
     })
     .catch(err => { console.warn('rcMatterFetchDeviceMap failed:', err.message); });
 }
@@ -6735,7 +7022,8 @@ function rcMatterRenderStructuredHtml(rows, selectedRowKey){
   const td='padding:5px 10px;font-size:12px;border-top:1px solid rgba(255,255,255,0.05);vertical-align:top';
   const tdMono=td+';font-family:ui-monospace,SFMono-Regular,Menlo,monospace';
   let html='<table style="width:100%;border-collapse:collapse"><thead><tr>';
-  ['Time','Sev','Comp','Op','Device','Exchange','Endpoint','Cluster','Attr/Cmd','Summary'].forEach(l=>html+='<th style="'+th+'">'+l+'</th>');
+  [['Time'],['Sev','rc.mSev'],['Comp','rc.mComp'],['Op','rc.mOp'],['Device'],['Exchange','rc.mExch'],['Endpoint','rc.mEp'],['Cluster','rc.mCluster'],['Attr/Cmd','rc.mAttr'],['Summary']]
+    .forEach(([l,k])=>html+='<th style="'+th+'">'+l+helpBtn(k)+'</th>');
   html+='</tr></thead><tbody>';
   function sevBadge(s){
     if(s==='E')return '<span class="badge b-crit" style="font-size:10px">E</span>';
@@ -6922,6 +7210,7 @@ function rcMatterHandleTailClick(e){
 // ===== TAB MANAGEMENT =====
 const R={dashboard:rDashboard,devices:rDevices,apps:rApps,code:rCode,network:rNetwork,health:rHealth,performance:rPerf,config:rConfig,snapshots:rSnap,'radio-capture':rRadioCapture};
 function go(t){
+  if(!R[t])t='dashboard';  // a tab name saved by another version
   curTab=t;
   localStorage.setItem('hub_diag_tab', t);
   document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('active',e.dataset.tab===t));
@@ -7223,10 +7512,10 @@ function buildAuditHtml(data) {
       o += `<tr><td>${dlink(d.id, d.label || d.name)}</td>`;
       o += `<td>${z.nodeId || ''}</td>`;
       o += `<td><span style="color:${stateColor}">${h(z.nodeState || '')}</span></td>`;
-      o += `<td>${z.status || ''}</td>`;
+      o += `<td>${h(z.status || '')}</td>`;
       o += `<td>${h(z.interviewStage || '')}</td>`;
-      o += `<td>${z.rtt || '<span class="muted">—</span>'}</td>`;
-      o += `<td>${z.rssi || '<span class="muted">—</span>'}</td>`;
+      o += `<td>${z.rtt ? h(z.rtt) : '<span class="muted">—</span>'}</td>`;
+      o += `<td>${z.rssi ? h(z.rssi) : '<span class="muted">—</span>'}</td>`;
       o += '<td class="muted">—</td>';   // Z-Wave JS per is not a failure count
       o += `<td>${stats.commandsTX || 0}</td>`;
       o += `<td>${stats.commandsRX || 0}</td>`;
