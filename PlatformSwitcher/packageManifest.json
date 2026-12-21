@@ -1,0 +1,19 @@
+{
+    "packageName": "Platform Switcher",
+    "author": "hubitrep",
+    "version": "0.1.0",
+    "dateReleased": "2026-12-21",
+    "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/PlatformSwitcher",
+    "minimumHEVersion": "2.5.3.130",
+    "apps": [
+        {
+            "id": "7358ba8d-a6ba-401d-abe7-4c46d65f682e",
+            "name": "Platform Switcher",
+            "namespace": "hubitrep",
+            "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/PlatformSwitcher/PlatformSwitcher.groovy",
+            "required": true,
+            "primary": true
+        }
+    ],
+    "releaseNotes": "0.1.0 (first release): for beta-enrolled hubs, installs the latest public release or the latest beta, switches between the builds stored on the hub and downloads the latest build of an older version line, from one app page. Every switch asks first, and the page reports the result once the hub is back."
+}
