@@ -1,9 +1,9 @@
 {
     "packageName": "IKEA Window Blinds",
     "author": "hubitrep",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "minimumHEVersion": "2.3.0",
-    "dateReleased": "2026-11-22",
+    "dateReleased": "2026-12-22",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/IKEA-Blinds",
     "releaseNotes": "0.1.1: driver 0.1.1: saving preferences while the blind moves no longer leaves windowShade at opening or closing.",
     "drivers": [
@@ -13,7 +13,7 @@
             "namespace": "hubitrep",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/IKEA-Blinds/IKEA-Blinds.groovy",
             "required": true,
-            "version": "0.1.1"
+            "version": "0.1.2"
         }
     ]
 }
