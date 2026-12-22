@@ -1,5 +1,5 @@
 {
-    "packageName": "Platform Switcher",
+    "packageName": "Platform Version Switcher",
     "author": "hubitrep",
     "version": "0.1.5",
     "dateReleased": "2026-12-22",
@@ -8,12 +8,12 @@
     "apps": [
         {
             "id": "7358ba8d-a6ba-401d-abe7-4c46d65f682e",
-            "name": "Platform Switcher",
+            "name": "Platform Version Switcher",
             "namespace": "hubitrep",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/PlatformSwitcher/PlatformSwitcher.groovy",
             "required": true,
             "primary": true
         }
     ],
-    "releaseNotes": "0.1.2: a switch logs in to the Diagnostic Tool first; the tool refused switches without it. While an action runs, the page shows only its progress, with Cancel before the request goes out and Stop waiting after. During a restart the page shows a notice and comes back by itself. Install latest public release asks before downloading. Stored builds are marked Beta or Public where the app can tell.\n\n0.1.0 (first release): for beta-enrolled hubs, installs the latest public release or the latest beta, switches between the builds stored on the hub and downloads the latest build of an older version line, from one app page. Every switch asks first, and the page reports the result once the hub is back."
+    "releaseNotes": "0.1.5: renamed Platform Version Switcher. Added a Build history page listing the builds the hub has run, from when to when. The banner shows Update available when a newer public release or a beta is offered, and is green only when nothing newer is. A public release offered by Check for Updates is shown as the latest public release. During a beta update the page goes to the hub's restart page; after any restart it returns to the app page. The page reloads when you come back to its tab after a minute or more.\n\n0.1.2: a switch logs in to the Diagnostic Tool first; the tool refused switches without it. While an action runs, the page shows only its progress, with Cancel before the request goes out and Stop waiting after. During a restart the page shows a notice and comes back by itself. Install latest public release asks before downloading. Stored builds are marked Beta or Public where the app can tell.\n\n0.1.0 (first release): for beta-enrolled hubs, installs the latest public release or the latest beta, switches between the builds stored on the hub and downloads the latest build of an older version line, from one app page. Every switch asks first, and the page reports the result once the hub is back."
 }
