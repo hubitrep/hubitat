@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- Platform Switcher
+ Platform Version Switcher
 
  Moves this hub to the latest public release, to the latest beta, or to any platform build
  stored on it, and downloads older version lines so they can be switched to. It does what the
@@ -18,7 +18,7 @@
 
 import groovy.transform.Field
 
-@Field static final String CODE_VERSION = "0.1.2"
+@Field static final String CODE_VERSION = "0.1.5"
 
 @Field static final String HUB_BASE = "http://127.0.0.1:8080"
 
@@ -42,7 +42,7 @@ import groovy.transform.Field
 @Field static final String ROLLBACK_REASON = "Retained rollback firmware"
 
 definition(
-    name: "Platform Switcher",
+    name: "Platform Version Switcher",
     namespace: "hubitrep",
     author: "hubitrep",
     description: "Install the latest public release, the latest beta or any stored platform build on this hub",
@@ -58,6 +58,7 @@ definition(
 
 preferences {
     page(name: "mainPage")
+    page(name: "historyPage")
 }
 
 // ── Lifecycle ─────────────────────────────────────────────────────────────────────────────
@@ -116,6 +117,12 @@ Map mainPage(Map params = null) {
     boolean hubBusy = (storage?.busy == true) || (setup?.inProgress == true)
     boolean busy = op != null || hubBusy
     boolean lowSpace = storage?.lowSpace == true
+    // A non-beta offer is a public release (2.5.3.158 was offered with beta false once Hubitat released it).
+    if (offer?.status == "UPDATE_AVAILABLE" && offer?.beta == false && offer.version &&
+            cmpVersion(offer.version as String, state.latestPublic?.version as String) > 0) {
+        state.latestPublic = [version: offer.version as String, at: now()]
+        logInfo "latest public release: ${offer.version} (offered by Check for Updates)"
+    }
     String latestPublic = state.latestPublic?.version
     List<Map> stored = ((storage?.versions ?: []) as List<Map>).findAll { it.valid != false }
     boolean betaOffered = offer?.status == "UPDATE_AVAILABLE" && offer?.beta == true
@@ -133,7 +140,7 @@ Map mainPage(Map params = null) {
         section(sectionClass: "ps-overview") {
             // The result shares the banner's section: a section of its own leaves a gap under the banner.
             // The progress text shares it too, for the same reason.
-            paragraph rawHtml: true, pageCss() + bannerHtml(running, latestPublic, op, storage == null) +
+            paragraph rawHtml: true, pageCss() + bannerHtml(running, latestPublic, betaOffered ? offer.version as String : null, op, storage == null) +
                 (op ? "<div class='ps-progress mt-3'>${progressHtml(op)}</div>" : (state.lastResult ? resultHtml(state.lastResult as Map) : ""))
         }
         // While an action runs, the page is only its progress: the other buttons are disabled anyway,
@@ -225,6 +232,11 @@ Map mainPage(Map params = null) {
             }
         }
 
+        section(title: "<b>Build history</b>") {
+            href "historyPage", title: "Builds this hub has run",
+                description: "From when to when, read from the hub's events"
+        }
+
         section(title: "<b>Logging</b>", hideable: true, hidden: true) {
             input name: "txtEnable", type: "bool", title: "Enable info logging", defaultValue: true
             input name: "debugEnable", type: "bool", title: "Enable debug logging", defaultValue: false, submitOnChange: true
@@ -233,9 +245,32 @@ Map mainPage(Map params = null) {
             }
         }
         section {
-            paragraph "<div class='text-center text-color-secondary text-xs mt-2'>Platform Switcher v${CODE_VERSION}</div>"
+            paragraph rawHtml: true, "<div class='text-center text-color-secondary text-xs mt-2'>Platform Version Switcher v${CODE_VERSION}</div>" +
+                focusRefreshHtml()
         }
     }
+}
+
+/**
+ * The idle page is drawn once and goes stale (the latest public release, the stored builds, an offer). Like
+ * refetch-on-focus in web apps, it reloads when the tab comes back into view or focus after a minute or more.
+ * Only on the idle page: an action or a confirm has its own refresh or must not be reloaded.
+ */
+private String focusRefreshHtml() {
+    return """<script>
+(function () {
+  var drawn = Date.now();
+  if (window.psFocusRefresh) { window.psFocusRefresh.drawn = drawn; return; }
+  var f = window.psFocusRefresh = { drawn: drawn };
+  function back() {
+    if (document.visibilityState !== 'visible' || Date.now() - f.drawn < 60000) return;
+    if (!document.querySelector('.ps-overview') || document.querySelector('.ps-confirm, .ps-progress')) return;
+    location.reload();
+  }
+  document.addEventListener('visibilitychange', back);
+  window.addEventListener('focus', back);
+})();
+</script>"""
 }
 
 // ── Buttons ───────────────────────────────────────────────────────────────────────────────
@@ -771,6 +806,19 @@ private Map diagLogin() {
 }
 
 /** A short loopback read for page renders and handlers; null on any failure. */
+/** A JSON list from the main platform (hubGetJson takes only a Map); null when it does not answer one. */
+private List hubGetJsonList(String path, int timeout = 10) {
+    List result = null
+    try {
+        httpGet([uri: HUB_BASE, path: path, contentType: "application/json", timeout: timeout]) { resp ->
+            if (resp.status == 200 && resp.data instanceof List) result = (List) resp.data
+        }
+    } catch (Exception e) {
+        logNet "GET ${path}: ${e.message}"
+    }
+    return result
+}
+
 private Map hubGetJson(String base, String path, int timeout = 10) {
     Map result = null
     try {
@@ -866,6 +914,13 @@ static String lineOf(String build) {
     return p.size() >= 3 ? p[0..2].join(".") : null
 }
 
+/** The banner's standing: "update" when a newer public release or a beta is offered, "unknown" before the
+ *  latest public release is checked, else "current". */
+static String standingOf(String running, String latestPublic, String betaOffer) {
+    if ((latestPublic && cmpVersion(latestPublic, running) > 0) || betaOffer) return "update"
+    return latestPublic ? "current" : "unknown"
+}
+
 /** A switch to an older version line, as opposed to an older build of the same line. */
 static boolean isLineDowngrade(String from, String to) {
     String a = lineOf(from), b = lineOf(to)
@@ -907,6 +962,115 @@ static String esc(String s) {
     return (s ?: "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
 }
 
+// ── Build history ─────────────────────────────────────────────────────────────────────────
+
+Map historyPage() {
+    String running = location.hub.firmwareVersionString
+    List rows = hubGetJsonList("/hub/eventsJson")
+    dynamicPage(name: "historyPage", title: "Build history", install: false, uninstall: false) {
+        section {
+            if (rows == null) {
+                paragraph rawHtml: true, "<div class='hub-text-danger'>The hub did not return its events.</div>"
+                return
+            }
+            List<Map> periods = buildPeriods(rows as List<Map>, running)
+            paragraph rawHtml: true, historyHtml(periods, rows as List<Map>)
+        }
+    }
+}
+
+private String historyHtml(List<Map> periods, List<Map> rows) {
+    TimeZone tz = location.timeZone
+    Closure fmt = { Long ms -> ms == null ? "" : new Date(ms).format("yyyy-MM-dd HH:mm", tz) }
+    Long oldestStart = rows.findAll { it.name == "systemStart" && isBuild(it.value as String) }
+        .collect { eventMs(it.date as String) }.findAll { it != null }.min() as Long
+    Long oldestAny = periods ? (periods.collect { it.from as Long }.findAll { it != null }.min() as Long) : null
+    Map howText = [update: "Hub update", switch: "Switch or restore", unknown: ""]
+    StringBuilder sb = new StringBuilder()
+    sb << "<p>Each row is a build the hub ran, newest first. It comes from the hub's own events, which keep a set " +
+        "number of each kind and none older than the hub's event age limit, so the history goes back only as far as they do. " +
+        "A duration includes the few minutes of each restart.</p>"
+    if (oldestStart != null && periods.any { it.from != null && (it.from as long) < oldestStart }) {
+        sb << "<p>Before ${esc(fmt(oldestStart))} only the hub's own updates are recorded: a switch or restore " +
+            "through the Diagnostic Tool (all of this app's switches) is not visible there.</p>"
+    }
+    if (!periods) { sb << "<p>No build changes are recorded.</p>"; return sb.toString() }
+    sb << "<table class='ps-history'><thead><tr><th>Build</th><th>From</th><th>To</th><th>Duration</th><th>How</th></tr></thead><tbody>"
+    long nowMs = new Date().time
+    periods.each { Map p ->
+        String to = p.open ? "running" : p.to == null ? "unknown" :
+            (p.unrecorded ? "${fmt(p.to as Long)}, then a build not recorded" : fmt(p.to as Long))
+        Long end = p.open ? nowMs : p.to as Long
+        String dur = (p.from != null && end != null) ? formatDuration(end - (p.from as long)) : ""
+        String from = p.from == null ? "unknown" : fmt(p.from as Long)
+        sb << "<tr><td class='font-semibold'>${esc(p.build as String)}</td><td>${esc(from)}</td><td>${esc(to)}</td>" +
+            "<td>${esc(dur)}</td><td>${esc(howText[p.how as String] ?: '')}</td></tr>"
+    }
+    sb << "</tbody></table>"
+    if (oldestAny != null) sb << "<p class='text-color-secondary mt-2'>Unknown before ${esc(fmt(oldestAny))}.</p>"
+    return """<style>
+  .ps-history { border-collapse: collapse; width: 100%; }
+  .ps-history th, .ps-history td { text-align: left; padding: .35rem .75rem .35rem 0; border-bottom: 1px solid var(--surface-border, #444); }
+</style>""" + sb.toString()
+}
+
+static boolean isBuild(String v) { return v != null && v ==~ /\d+\.\d+\.\d+\.\d+/ }
+
+/** An event date as /hub/eventsJson gives it ("2026-12-22T09:50:20.745-0500") in ms; null if unreadable. */
+static Long eventMs(String d) {
+    if (!d) return null
+    try { return new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ").parse(d).time } catch (Exception e) { return null }
+}
+
+/**
+ * The builds the hub ran, newest first, from its systemStart and update events: a period starts at the first
+ * row naming a build other than the current one. Each is [build, from, to, how, open, unrecorded]; from and
+ * to are ms, to is null for the open period. how is "update" when an update row starts it (the hub's own
+ * updater, about 2 min before the restart), "switch" for a systemStart alone (a Diagnostic Tool switch or
+ * restore), "unknown" for the running build added when no row names it. Before the oldest systemStart row
+ * only update rows exist; an update there to the current build means the hub ran a build in between that no
+ * row shows, so the period ends "unrecorded" and a new one starts.
+ */
+static List<Map> buildPeriods(List<Map> rows, String running) {
+    List<Map> evs = rows.findAll { (it.name == "systemStart" || it.name == "update") && isBuild(it.value as String) &&
+            (it.source == null || it.source == "HUB") }
+        .collect { [name: it.name, build: it.value as String, ms: eventMs(it.date as String)] }
+        .findAll { it.ms != null }
+        .sort { a, b -> (a.ms as long) <=> (b.ms as long) ?: (a.name == "update" ? -1 : 1) }
+    Long firstStart = evs.find { it.name == "systemStart" }?.ms as Long
+    List<Map> out = []
+    Map cur = null
+    evs.each { Map e ->
+        boolean beforeStarts = firstStart == null || (e.ms as long) < firstStart
+        boolean repeat = cur != null && e.build == cur.build
+        if (repeat && !(e.name == "update" && beforeStarts)) return
+        if (cur != null) {
+            cur.to = e.ms
+            if (repeat) cur.unrecorded = true
+        }
+        cur = [build: e.build, from: e.ms, to: null, how: e.name == "update" ? "update" : "switch", open: false, unrecorded: false]
+        out << cur
+    }
+    if (cur != null && running && cur.build != running) {
+        cur.to = null
+        out << [build: running, from: null, to: null, how: "unknown", open: true, unrecorded: false]
+    } else if (cur != null) {
+        cur.open = true
+    } else if (running) {
+        out << [build: running, from: null, to: null, how: "unknown", open: true, unrecorded: false]
+    }
+    return out.reverse()
+}
+
+/** A duration for the history table: "2 d 4 h", "3 h 12 min", "7 min". */
+static String formatDuration(long ms) {
+    long min = Math.max(0L, ms) / 60000L
+    long d = min / 1440L, h = (min % 1440L) / 60L, m = min % 60L
+    if (d > 0) return "${d} d ${h} h"
+    if (h > 0) return "${h} h ${m} min"
+    return "${m} min"
+}
+
 // ── HTML ──────────────────────────────────────────────────────────────────────────────────
 
 private String pageCss() {
@@ -923,8 +1087,14 @@ private String pageCss() {
 </style>"""
 }
 
-private String bannerHtml(String running, String latestPublic, Map op, boolean storageMissing) {
+/**
+ * Green only when nothing newer is known: a newer public release or a beta offer turns it blue, and so
+ * does an unchecked latest public release, which leaves the hub's standing unknown.
+ */
+private String bannerHtml(String running, String latestPublic, String betaOffer, Map op, boolean storageMissing) {
     String tone, icon, iconColor, title, summary
+    String standing = standingOf(running, latestPublic, betaOffer)
+    boolean publicNewer = latestPublic && cmpVersion(latestPublic, running) > 0
     if (op) {
         tone = "p-message-info"; icon = "pi pi-spin pi-spinner"; iconColor = "hub-text-link"
         title = esc(op.message as String)
@@ -933,10 +1103,21 @@ private String bannerHtml(String running, String latestPublic, Map op, boolean s
         tone = "p-message-warn"; icon = "fa-solid fa-exclamation-triangle"; iconColor = "hub-text-warning"
         title = "Running ${esc(running)}"
         summary = "The hub's firmware storage did not answer."
+    } else if (standing == "update") {
+        tone = "p-message-info"; icon = "fa-solid fa-circle-arrow-up"; iconColor = "hub-text-link"
+        List<String> avail = []
+        if (publicNewer) avail << "public release ${esc(latestPublic)}"
+        if (betaOffer) avail << "beta ${esc(betaOffer)}"
+        title = "Update available: ${avail.join(' and ')}"
+        summary = "Running ${esc(running)}" + (latestPublic && !publicNewer ? " · Latest public release: ${esc(latestPublic)}" : "")
+    } else if (standing == "unknown") {
+        tone = "p-message-info"; icon = "pi pi-info-circle"; iconColor = "hub-text-link"
+        title = "Running ${esc(running)}"
+        summary = "Latest public release not checked yet"
     } else {
         tone = "p-message-success"; icon = "pi pi-check-circle"; iconColor = "hub-text-success"
-        title = "Running ${esc(running)}"
-        summary = latestPublic ? "Latest public release: ${esc(latestPublic)}" : "Latest public release not checked yet"
+        title = "Up to date: running ${esc(running)}"
+        summary = running == latestPublic ? "The latest public release" : "Newer than the latest public release, ${esc(latestPublic)}"
     }
     return """
 <div class='flex align-items-center justify-content-between gap-3 p-message ${tone} border-round p-3'>
@@ -1002,8 +1183,17 @@ private String restartWatchHtml(Map op) {
       w.blank = true; note('page content gone'); cover('page content gone');
       // Diagnosis: would the hub serve its own restart page now? Record what it answers.
       note('checking the restart page');
+      w.blankAt = Date.now();
       fetch('/hub/rebootingStatus', { cache: 'no-store', signal: AbortSignal.timeout(3000) }).then(function (r) { return r.text(); })
-        .then(function (x) { note('rebootingStatus: ' + String(x).slice(0, 40)); }, function (e) { note('rebootingStatus failed: ' + (e && e.name)); });
+        .then(function (x) {
+          note('rebootingStatus: ' + String(x).slice(0, 40));
+          // The hub says it is restarting (an update does; a tool switch does not): use its own restart page.
+          if (String(x).trim() === 'true' && !w.down) {
+            note('hub restarting; to /hub/rebooting');
+            clearInterval(w.timer);
+            location.href = '/hub/rebooting?t=' + Date.now();
+          }
+        }, function (e) { note('rebootingStatus failed: ' + (e && e.name)); });
       fetch('/hub/rebooting', { cache: 'no-store', signal: AbortSignal.timeout(3000) }).then(function (r) { return r.text().then(function (x) {
         var pg = /data-page="([^"]*)"/.exec(x);
         note('/hub/rebooting: HTTP ' + r.status + ', data-page=' + (pg ? pg[1] : '?') + ', reboot data ' + (x.indexOf('hub-reboot-data') >= 0 ? 'present' : 'absent'));
@@ -1018,7 +1208,17 @@ private String restartWatchHtml(Map op) {
     var t0 = Date.now();
     fetch(w.down ? '/' : '/hub/basicPing', { cache: 'no-store', signal: c.signal }).then(function (r) {
       clearTimeout(t);
+      // A 503 is the hub's startup page: the hub is not back yet.
+      if (!r.ok) throw { name: 'HTTP ' + r.status };
       if (w.down) { note('hub answered ' + r.status + ' after ' + (Date.now() - t0) + ' ms; back to the page'); location.href = w.back; return; }
+      // The page content stayed away while the hub kept answering: reload the app page rather than
+      // leave the notice up (seen on an update, where the hub never stopped answering the ping).
+      if (!page && w.blank && Date.now() - w.blankAt > 60000) {
+        note('page content gone 60 s with the hub answering; reloading the page');
+        clearInterval(w.timer);
+        location.href = w.back;
+        return;
+      }
       // Ends only once the app's page is back without the action.
       if (page && !document.querySelector('.ps-restart-watch')) {
         note('action over'); clearInterval(w.timer); delete window.psRestartWatch;
