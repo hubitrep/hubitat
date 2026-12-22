@@ -15,5 +15,5 @@
             "primary": true
         }
     ],
-    "releaseNotes": "0.1.0 (first release): for beta-enrolled hubs, installs the latest public release or the latest beta, switches between the builds stored on the hub and downloads the latest build of an older version line, from one app page. Every switch asks first, and the page reports the result once the hub is back."
+    "releaseNotes": "0.1.2: a switch logs in to the Diagnostic Tool first; the tool refused switches without it. While an action runs, the page shows only its progress, with Cancel before the request goes out and Stop waiting after. During a restart the page shows a notice and comes back by itself. Install latest public release asks before downloading. Stored builds are marked Beta or Public where the app can tell.\n\n0.1.0 (first release): for beta-enrolled hubs, installs the latest public release or the latest beta, switches between the builds stored on the hub and downloads the latest build of an older version line, from one app page. Every switch asks first, and the page reports the result once the hub is back."
 }
