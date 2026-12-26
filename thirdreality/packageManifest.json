@@ -53,5 +53,5 @@
             "version": "0.0.2"
         }
     ],
-    "releaseNotes": "0.2.11: two optional drivers added; to get them, use Modify in HPM. Water leak sensor 3RWS18BZ 0.0.3: water, battery level and voltage, siren on/off and duration (sensor firmware 1.00.66 or later), siren test and stop, optional health status. Vibration sensor 3RVS01031Z 0.0.2: acceleration and motion, battery level and voltage, clear delay, the sensor's cool-down time, optional X/Y/Z axes and health status."
+    "releaseNotes": "0.2.12: Smart Plug Gen2/Gen3 0.0.14: an unchanged switch state is reported every hour instead of every 10 minutes."
 }
