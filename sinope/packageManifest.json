@@ -1,9 +1,9 @@
 {
     "packageName": "Sinopé Drivers",
     "author": "hubitrep",
-    "version": "1.0.7",
+    "version": "1.0.8",
     "minimumHEVersion": "2.3.0",
-    "dateReleased": "2026-12-05",
+    "dateReleased": "2026-12-26",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/sinope",
     "releaseNotes": "1.0.7: switch SW2500ZB 0.0.33, dimmer DM2500ZB 0.0.35, valve VA422xZB 0.0.15, load controllers RM3250ZB and RM3500ZB 0.0.2: a report is digital only when it is the value a command asked for, so a press at the device right after a command reads physical. Valve: an unchanged report carries no physical/digital type. Thermostat TH112xZB and floor thermostat TH13X0ZB: a setpoint change is still applied after a hub restart.",
     "drivers": [
@@ -13,7 +13,7 @@
             "namespace": "hubitrep",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/sinope/Sinope_SW2500ZB.groovy",
             "required": false,
-            "version": "0.0.33"
+            "version": "0.0.34"
         },
         {
             "id": "6a965e50-574f-4fa1-a146-d128f17533d4",
@@ -21,7 +21,7 @@
             "namespace": "hubitrep",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/sinope/Sinope_DM2500ZB.groovy",
             "required": false,
-            "version": "0.0.35"
+            "version": "0.0.36"
         },
         {
             "id": "2505b5d0-56fb-4235-bfa5-50b01fc8f810",
@@ -29,7 +29,7 @@
             "namespace": "hubitrep",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/sinope/Sinope_TH13X0ZB.groovy",
             "required": false,
-            "version": "0.0.28"
+            "version": "0.0.29"
         },
         {
             "id": "ccc5da28-43ff-4cce-8cc0-8e1f84fe9403",
