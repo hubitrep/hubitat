@@ -1,0 +1,21 @@
+{
+    "packageName": "Switch Monitor",
+    "author": "hubitrep",
+    "version": "3.0.9",
+    "minimumHEVersion": "2.5.0",
+    "dateReleased": "2026-12-26",
+    "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/SwitchMonitor",
+    "apps": [
+        {
+            "id": "9a21dcea-70fd-4ece-9310-ce14079b55c8",
+            "name": "Switch Monitor",
+            "namespace": "hubitrep",
+            "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/SwitchMonitor/SwitchMonitor.groovy",
+            "required": true,
+            "oauth": false,
+            "primary": true,
+            "version": "3.0.9"
+        }
+    ],
+    "releaseNotes": "3.0.9: pause a switch for 1, 4 or 24 hours; the status table shows how long a switch has been in the wrong state or its load has been low, n/a for a switch that does not measure power, and no report for one that has not sent a value; the app page opens when a switch has never reported its state."
+}

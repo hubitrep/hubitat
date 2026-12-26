@@ -98,6 +98,14 @@
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/MatterRVC/packageManifest.json",
             "description": "Driver for Matter robot vacuums that adds room cleaning through the Matter Service Area cluster, plus start, pause, resume, return to dock and clean mode selection.",
             "tags": ["Matter", "Cleaning Devices"]
+        },
+        {
+            "id": "0936ffd9-8e62-484d-8277-57619dfe4d39",
+            "name": "Switch Monitor",
+            "category": "Convenience",
+            "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/SwitchMonitor/packageManifest.json",
+            "description": "Watches switches that must stay on, or off, such as a freezer outlet or a pump: turns them back after a grace period, retries, and notifies you, also when a plug's load drops below a minimum.",
+            "tags": ["Automations & Groups", "Monitoring", "Notifications"]
         }
     ]
 }
