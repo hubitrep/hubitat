@@ -56,8 +56,16 @@
             "name": "Sinopé Drivers",
             "category": "Control",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/sinope/packageManifest.json",
-            "description": "Zigbee drivers for Sinopé devices; pick the ones you need: SW2500ZB switch, DM2500ZB dimmer, TH1300ZB / TH1320ZB-04 floor thermostat, VA422xZB water valve with optional flow sensor.",
+            "description": "Zigbee drivers for Sinopé devices; pick the ones you need: SW2500ZB switch, DM2500ZB dimmer, TH1123ZB / TH1124ZB line-voltage thermostat, TH1300ZB / TH1320ZB-04 floor thermostat, VA422xZB water valve with optional flow sensor.",
             "tags": ["Zigbee", "Lights & Switches", "Climate Control", "Valves"]
+        },
+        {
+            "id": "95b4f361-ca36-4a48-b67f-1766308e30b2",
+            "name": "Stelpro Ki, Orléans and Allia Thermostats",
+            "category": "Control",
+            "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/stelpro/packageManifest.json",
+            "description": "Zigbee drivers for Stelpro thermostats; pick the ones you need: Ki (STZB402+) and Orléans convectors (ST218), Allia / Hilo HT402.",
+            "tags": ["Zigbee", "Climate Control"]
         },
         {
             "id": "118e71c2-286f-418d-8966-45934dbd0584",
