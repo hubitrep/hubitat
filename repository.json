@@ -24,8 +24,8 @@
             "name": "ThirdReality Zigbee Drivers",
             "category": "Control",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/thirdreality/packageManifest.json",
-            "description": "Community Hubitat drivers for ThirdReality Zigbee devices — plugs, sensors, and lighting, with full power/energy metering where applicable.",
-            "tags": ["Zigbee", "Energy Monitoring", "Relays"]
+            "description": "Zigbee drivers for ThirdReality devices; pick the ones you need: single and dual smart plugs with power and energy metering, 3RWS18BZ water leak sensor, 3RVS01031Z vibration sensor.",
+            "tags": ["Zigbee", "Energy Monitoring", "Relays", "Water"]
         },
         {
             "id": "11f6b093-755a-4dc0-92aa-557b2a5df37f",

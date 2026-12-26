@@ -1,9 +1,9 @@
 {
     "packageName": "ThirdReality Zigbee Drivers",
     "author": "hubitrep",
-    "version": "0.2.10",
+    "version": "0.2.11",
     "minimumHEVersion": "2.3.0",
-    "dateReleased": "2026-12-05",
+    "dateReleased": "2026-12-26",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/thirdreality",
     "drivers": [
         {
@@ -35,7 +35,23 @@
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/thirdreality/ThirdReality_Outlet_Component.groovy",
             "required": true,
             "version": "0.1.1"
+        },
+        {
+            "id": "844eefb7-ec17-4c21-abac-640f58aa7794",
+            "name": "Third Reality Water Leak Sensor (3RWS18BZ)",
+            "namespace": "hubitrep",
+            "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/thirdreality/ThirdReality_3RWS18BZ.groovy",
+            "required": false,
+            "version": "0.0.3"
+        },
+        {
+            "id": "31d4d06d-cd5c-4c04-8ab4-f4f0f361fc5a",
+            "name": "Third Reality Vibration Sensor (3RVS01031Z)",
+            "namespace": "hubitrep",
+            "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/thirdreality/ThirdReality_3RVS01031Z.groovy",
+            "required": false,
+            "version": "0.0.2"
         }
     ],
-    "releaseNotes": "0.2.10: smart plug 3RSP02028BZ 0.0.13 and dual plug 0.0.7: a report is digital only when it is the state a command asked for, so a press at the plug right after a command reads physical. Plugs and presence sensor 3RPL01084Z: the automatic reconfigure after an update is retried if it did not run."
+    "releaseNotes": "0.2.11: two optional drivers added; to get them, use Modify in HPM. Water leak sensor 3RWS18BZ 0.0.3: water, battery level and voltage, siren on/off and duration (sensor firmware 1.00.66 or later), siren test and stop, optional health status. Vibration sensor 3RVS01031Z 0.0.2: acceleration and motion, battery level and voltage, clear delay, the sensor's cool-down time, optional X/Y/Z axes and health status."
 }
