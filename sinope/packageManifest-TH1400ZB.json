@@ -1,0 +1,19 @@
+{
+    "packageName": "Sinopé TH1400ZB Low Voltage Thermostat (prototype)",
+    "author": "hubitrep",
+    "version": "0.0.3",
+    "minimumHEVersion": "2.3.0",
+    "dateReleased": "2026-12-27",
+    "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/sinope",
+    "releaseNotes": "0.0.3 (prototype, not yet run on a device; reports from owners are welcome): first release.",
+    "drivers": [
+        {
+            "id": "0710185f-90a7-45f3-b4d8-87743a1dde39",
+            "name": "Sinope Low Voltage Thermostat (TH1400ZB)",
+            "namespace": "hubitrep",
+            "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/sinope/Sinope_TH1400ZB.groovy",
+            "required": true,
+            "version": "0.0.3"
+        }
+    ]
+}
