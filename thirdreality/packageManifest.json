@@ -1,9 +1,9 @@
 {
     "packageName": "ThirdReality Zigbee Drivers",
     "author": "hubitrep",
-    "version": "0.2.12",
+    "version": "0.2.13",
     "minimumHEVersion": "2.3.0",
-    "dateReleased": "2026-12-26",
+    "dateReleased": "2026-12-27",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/thirdreality",
     "drivers": [
         {
@@ -18,7 +18,7 @@
             ],
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/thirdreality/ThirdReality_3RSP02028BZ.groovy",
             "required": false,
-            "version": "0.0.14"
+            "version": "0.0.15"
         },
         {
             "id": "19fa6248-6299-4e7c-a47c-f668bee52669",
@@ -26,7 +26,7 @@
             "namespace": "hubitrep",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/thirdreality/ThirdReality_3RDP01072Z.groovy",
             "required": false,
-            "version": "0.0.7"
+            "version": "0.0.8"
         },
         {
             "id": "b5d7c4be-ebd7-48bd-bc20-afb4f1d26b70",
@@ -34,7 +34,7 @@
             "namespace": "hubitrep",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/thirdreality/ThirdReality_Outlet_Component.groovy",
             "required": true,
-            "version": "0.1.1"
+            "version": "0.1.2"
         },
         {
             "id": "844eefb7-ec17-4c21-abac-640f58aa7794",
@@ -50,7 +50,7 @@
             "namespace": "hubitrep",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/thirdreality/ThirdReality_3RVS01031Z.groovy",
             "required": false,
-            "version": "0.0.2"
+            "version": "0.0.3"
         }
     ],
     "releaseNotes": "0.2.12: Smart Plug Gen2/Gen3 0.0.14: an unchanged switch state is reported every hour instead of every 10 minutes."

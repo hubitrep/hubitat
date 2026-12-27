@@ -1,9 +1,9 @@
 {
     "packageName": "Stelpro Ki, Orléans and Allia Thermostats",
     "author": "hubitrep",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "minimumHEVersion": "2.3.0",
-    "dateReleased": "2026-12-26",
+    "dateReleased": "2026-12-27",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/stelpro",
     "releaseNotes": "1.0.0: First release: Ki and Orléans driver 0.1.10, Allia / Hilo HT402 driver 0.0.14.",
     "drivers": [
@@ -13,7 +13,7 @@
             "namespace": "hubitrep",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/stelpro/StelproKi.groovy",
             "required": false,
-            "version": "0.1.10"
+            "version": "0.1.11"
         },
         {
             "id": "250231f8-ffaf-4620-9402-e0e0dacfe200",
@@ -21,7 +21,7 @@
             "namespace": "hubitrep",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/stelpro/StelproAllia.groovy",
             "required": false,
-            "version": "0.0.14"
+            "version": "0.0.15"
         }
     ]
 }
