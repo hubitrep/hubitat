@@ -1,0 +1,27 @@
+{
+    "packageName": "Stelpro Ki, Orléans and Allia Thermostats",
+    "author": "hubitrep",
+    "version": "1.0.1",
+    "minimumHEVersion": "2.3.0",
+    "dateReleased": "2026-12-27",
+    "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/stelpro",
+    "releaseNotes": "1.0.1: Allia / Hilo HT402 0.0.15: the Refresh Interval settings are removed; a setpoint raised at the thermostat while off sets the mode to heat; thermostatMode is set at install and on every heat command; temperatures below freezing are correct on Fahrenheit hubs. Ki and Orléans 0.1.11: thermostatOperatingState follows the thermostat's heating demand, and is idle when the setpoint is 0.5 °C or more below the room; eco is listed as a supported mode; temperatures below freezing are correct on Fahrenheit hubs.",
+    "drivers": [
+        {
+            "id": "9e2b5bf4-d24a-4e5d-a522-eda2d01015be",
+            "name": "Stelpro Ki and Orleans Zigbee Thermostat",
+            "namespace": "hubitrep",
+            "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/stelpro/StelproKi.groovy",
+            "required": false,
+            "version": "0.1.11"
+        },
+        {
+            "id": "250231f8-ffaf-4620-9402-e0e0dacfe200",
+            "name": "Stelpro Allia Zigbee Thermostat",
+            "namespace": "hubitrep",
+            "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/stelpro/StelproAllia.groovy",
+            "required": false,
+            "version": "0.0.15"
+        }
+    ]
+}

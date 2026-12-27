@@ -51,7 +51,15 @@
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/thirdreality/ThirdReality_3RVS01031Z.groovy",
             "required": false,
             "version": "0.0.3"
+        },
+        {
+            "id": "61f0d8e1-960f-45da-ac71-b359af47af83",
+            "name": "ThirdReality Presence Sensor R3 (3RPL01084Z)",
+            "namespace": "hubitrep",
+            "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/thirdreality/ThirdReality_3RPL01084Z.groovy",
+            "required": false,
+            "version": "0.2.12"
         }
     ],
-    "releaseNotes": "0.2.12: Smart Plug Gen2/Gen3 0.0.14: an unchanged switch state is reported every hour instead of every 10 minutes."
+    "releaseNotes": "0.2.13: Vibration Sensor 0.0.3: the clear delay setting is removed, use the cool-down time instead. Smart Plug Gen2/Gen3 0.0.15 and Dual Smart Plug 0.0.8: energy is always the plug's own total; healthStatus is present only with a health check interval; no placeholder values at install. Dual Smart Plug 0.0.8: corrected descriptions of the power alert settings. Outlet component 0.1.2: no placeholder switch state at install. Added: Presence Sensor R3 (3RPL01084Z) driver 0.2.12."
 }
