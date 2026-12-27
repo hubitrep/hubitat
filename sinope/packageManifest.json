@@ -5,7 +5,7 @@
     "minimumHEVersion": "2.3.0",
     "dateReleased": "2026-12-27",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/sinope",
-    "releaseNotes": "1.0.9: Added the line-voltage thermostat driver TH112xZB (TH1123ZB, TH1124ZB and their G2 versions).",
+    "releaseNotes": "1.0.10: Breaking, TH112xZB and TH13X0ZB: setBacklightMode takes Always on, On demand or Bedroom (G2 models only); change automations that send on, off or adaptive. Removed, TH112xZB and TH13X0ZB: the outdoor temperature on/off setting; set Secondary Temp. Display to Setpoint to hide it. Changed: Display backlight uses the same mode names and saved choices are converted; setBacklightMode also saves the preference; TH112xZB uses Always on when no mode was ever saved. Fixed: the keypad attribute updates after a keypad lock command (TH112xZB, TH13X0ZB); an LED color set at the switch that the preference does not offer no longer stops the other settings from saving (SW2500ZB, DM2500ZB). Added, TH112xZB: a log warning when the thermostat refuses a report.",
     "drivers": [
         {
             "id": "d23826c0-95fa-4cb4-b8b5-6f7315cc4e08",
