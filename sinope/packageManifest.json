@@ -1,11 +1,11 @@
 {
     "packageName": "Sinopé Drivers",
     "author": "hubitrep",
-    "version": "1.0.9",
+    "version": "1.0.10",
     "minimumHEVersion": "2.3.0",
     "dateReleased": "2026-12-26",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/sinope",
-    "releaseNotes": "1.0.9: Added the line-voltage thermostat driver TH112xZB (TH1123ZB, TH1124ZB and their G2 versions).",
+    "releaseNotes": "1.0.10: The line-voltage thermostat driver TH112xZB is no longer in this package. Install it from its import URL.",
     "drivers": [
         {
             "id": "d23826c0-95fa-4cb4-b8b5-6f7315cc4e08",
@@ -22,14 +22,6 @@
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/sinope/Sinope_DM2500ZB.groovy",
             "required": false,
             "version": "0.0.36"
-        },
-        {
-            "id": "877954c3-fa92-4522-aef0-d00dd8fe08a1",
-            "name": "Sinope Thermostat (TH112xZB)",
-            "namespace": "hubitrep",
-            "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/sinope/Sinope_TH112xZB.groovy",
-            "required": false,
-            "version": "0.0.6"
         },
         {
             "id": "2505b5d0-56fb-4235-bfa5-50b01fc8f810",
