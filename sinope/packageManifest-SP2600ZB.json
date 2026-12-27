@@ -1,7 +1,7 @@
 {
     "packageName": "Sinopé SP2600ZB Smart Plug (prototype)",
     "author": "hubitrep",
-    "version": "0.0.3",
+    "version": "0.0.4",
     "minimumHEVersion": "2.3.0",
     "dateReleased": "2026-12-27",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/sinope",
@@ -13,7 +13,7 @@
             "namespace": "hubitrep",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/sinope/Sinope_SP2600ZB.groovy",
             "required": true,
-            "version": "0.0.3"
+            "version": "0.0.4"
         }
     ]
 }
