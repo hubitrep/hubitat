@@ -61,5 +61,5 @@
             "version": "0.2.13"
         }
     ],
-    "releaseNotes": "0.2.13: Vibration Sensor 0.0.3: the clear delay setting is removed, use the cool-down time instead. Smart Plug Gen2/Gen3 0.0.15 and Dual Smart Plug 0.0.8: energy is always the plug's own total; healthStatus is present only with a health check interval; no placeholder values at install. Dual Smart Plug 0.0.8: corrected descriptions of the power alert settings. Outlet component 0.1.2: no placeholder switch state at install. Added: Presence Sensor R3 (3RPL01084Z) driver 0.2.12."
+    "releaseNotes": "0.2.14: Smart Plug Gen2/Gen3 0.0.16: the On-to-Off Delay and Off-to-On Delay settings are removed, and a delay already set is cleared on the plug; an empty LED Brightness leaves a Gen3 plug's own setting. Dual Smart Plug 0.0.9: healthStatus no longer goes offline between the hourly reports of an idle plug. Presence Sensor R3 0.2.13: setLevel fade times are in seconds, and the Fade Time setting applies when none is given; setLevel and setColorTemperature accept empty arguments; colorName follows the light's current mode; clearing an on level or start-up setting clears it on the sensor; Detection Distance is shown as levels 1 to 6."
 }

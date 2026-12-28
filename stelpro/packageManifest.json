@@ -5,7 +5,7 @@
     "minimumHEVersion": "2.3.0",
     "dateReleased": "2026-12-27",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/stelpro",
-    "releaseNotes": "1.0.1: Allia / Hilo HT402 0.0.15: the Refresh Interval settings are removed; a setpoint raised at the thermostat while off sets the mode to heat; thermostatMode is set at install and on every heat command; temperatures below freezing are correct on Fahrenheit hubs. Ki and Orléans 0.1.11: thermostatOperatingState follows the thermostat's heating demand, and is idle when the setpoint is 0.5 °C or more below the room; eco is listed as a supported mode; temperatures below freezing are correct on Fahrenheit hubs.",
+    "releaseNotes": "1.0.2: Allia / Hilo HT402 0.0.16: increaseHeatSetpoint and decreaseHeatSetpoint while off change the setpoint kept for the next heat; the mode stays off after switching to this driver with the thermostat off. Ki and Orléans 0.1.12: thermostatOperatingState is correct when the thermostat reports several values at once; keypadLockout is listed as an attribute.",
     "drivers": [
         {
             "id": "9e2b5bf4-d24a-4e5d-a522-eda2d01015be",
