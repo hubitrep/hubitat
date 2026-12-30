@@ -1,9 +1,9 @@
 {
     "packageName": "Matter RVC with Service Area",
     "author": "hubitrep",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "minimumHEVersion": "2.5.3",
-    "dateReleased": "2026-12-05",
+    "dateReleased": "2026-12-30",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/MatterRVC",
     "drivers": [
         {
@@ -12,7 +12,7 @@
             "namespace": "hubitrep",
             "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/MatterRVC/MatterRVC.groovy",
             "required": true,
-            "version": "0.1.0"
+            "version": "0.1.1"
         }
     ],
     "releaseNotes": "0.1.1: driver 0.1.0: a room clean whose room selection is confirmed too late is not started; the driver reports an error instead."
