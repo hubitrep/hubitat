@@ -15,5 +15,5 @@
             "version": "0.1.1"
         }
     ],
-    "releaseNotes": "0.1.1: driver 0.1.0: a room clean whose room selection is confirmed too late is not started; the driver reports an error instead."
+    "releaseNotes": "0.1.2: driver 0.1.1: added roomsByMap, the rooms the robot publishes for each map; the unknown-room error names maps the robot publishes no rooms for; a room clean starts only once when its selection is confirmed; currentArea and progress update after Configure on robots that report them."
 }
