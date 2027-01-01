@@ -1,0 +1,31 @@
+{
+    "packageName": "FGLair (Fujitsu Mini-Split)",
+    "author": "hubitrep",
+    "version": "0.1.0",
+    "minimumHEVersion": "2.5.0",
+    "dateReleased": "2027-01-01",
+    "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/FGLair",
+    "releaseNotes": "0.1.0 (beta): first release. Fujitsu mini-splits through the FGLair cloud: mode, setpoints, fan speed, room and outdoor temperature, defrost and fault status, and optional heating control on room sensors.",
+    "apps": [
+        {
+            "id": "41809ee0-0aee-4b37-b2c8-cefeba13e82e",
+            "name": "FGLair Manager",
+            "namespace": "hubitrep",
+            "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/FGLair/FGLairManager.groovy",
+            "required": true,
+            "oauth": false,
+            "primary": true,
+            "version": "0.6.2"
+        }
+    ],
+    "drivers": [
+        {
+            "id": "5980617d-bda7-4fa4-a634-6a253d1598e1",
+            "name": "Fujitsu Mini-Split",
+            "namespace": "hubitrep",
+            "location": "https://raw.githubusercontent.com/hubitrep/hubitat/refs/heads/main/FGLair/FujitsuMiniSplit.groovy",
+            "required": true,
+            "version": "0.5.1"
+        }
+    ]
+}
