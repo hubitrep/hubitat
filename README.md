@@ -37,6 +37,10 @@ install from a single Groovy file in the **Drivers Code** editor.
 - [Third Reality Vibration Sensor](thirdreality/) — Zigbee vibration sensor with acceleration, motion, battery level and a cool-down time — the 3RVS01031Z.
 - [Matter RVC with Service Area](MatterRVC/) — Matter robot vacuum driver with room cleaning through the Service Area cluster, plus run mode, clean mode, pause, resume and return to dock.
 
+## Integrations
+
+- [FGLair (Fujitsu Mini-Split)](FGLair/) — Controls Fujitsu mini-split heat pumps through the FGLair cloud: mode, setpoints, fan speed, temperatures and defrost status, with optional heating control on room sensors. In beta.
+
 ## Browser userscripts
 
 - [Hub Global Search](HubGlobalSearch/) — Userscript that adds one search box (Ctrl+K) to the hub admin UI for devices, rooms, dashboards, apps, rules and code.
