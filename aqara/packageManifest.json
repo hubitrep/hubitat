@@ -5,7 +5,7 @@
     "minimumHEVersion": "2.3.0",
     "dateReleased": "2027-01-01",
     "documentationLink": "https://github.com/hubitrep/hubitat/tree/main/aqara",
-    "releaseNotes": "1.0.5: temperature sensor WSDCGQ11LM 2.15.9: automatic recovery starts again if its probing stopped. Vibration sensor DJT11LM: acceleration returns to inactive after a hub restart. Wall switch WS-USC01 1.5.6: a report is digital only when it is the state a command asked for, so a press at the switch right after a command reads physical.",
+    "releaseNotes": "1.0.6: Removed: the notPresentCounter and restoredCounter attributes (weather sensor 2.15.10, contact sensor 1.1.6) and rejoinCount (contact sensor 1.1.6); the counts are now under State Variables on the device page, so change any rule or dashboard that uses them. Added: weather sensor batteryHealth attribute (ok or failing), failing when the sensor restarts 10 or more times a day for three days in a row. Changed: wall switch WS-USC01 1.5.7 reports deviceTemperature in the hub's temperature scale.",
     "drivers": [
         {
             "id": "fa5cb20e-378a-4fa1-95cc-db681ca3bb1e",
